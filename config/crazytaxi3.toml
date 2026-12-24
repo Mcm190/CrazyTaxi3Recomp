@@ -1,0 +1,11 @@
+# What the translator needs to know about Crazy Taxi 3 (USA). Addresses only; nothing from the game.
+[game]
+id = "crazytaxi3"
+
+[code]
+sections = [".text", "PSGSFD00", "PSGSFD_I", "D3D", "XGRPH", "DSOUND", "XPP"]
+mmio = ["D3D", "DSOUND", "XPP"]
+data = [[0x100FC0, 0x105700], [0x10F228, 0x123440], [0x123440, 0x123620]]
+seeds = []
+hooks = []
+probes = []

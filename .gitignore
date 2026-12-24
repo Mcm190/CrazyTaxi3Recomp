@@ -1,0 +1,12 @@
+# Never commit game data or anything made from it
+*.iso
+*.xiso
+*.7z
+*.zip
+*.xbe
+/build*/
+/dist/
+/captures/
+/local/
+/game/
+__pycache__/
