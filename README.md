@@ -14,7 +14,7 @@ Exactly this one: **Crazy Taxi 3: High Roller (USA) for the original Xbox, SE-00
 
 | | |
 |---|---|
-| System | original Xbox (not the Xbox 360, PC or arcade games) |
+| System | original Xbox (not the Xbox 360, PC or arcade games) | 
 | Region | USA / North America (NTSC-U) |
 | Title ID | `SE-004` (`0x53450004`) |
 | Program | built 2002-06-25 |
