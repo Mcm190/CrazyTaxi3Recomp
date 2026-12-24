@@ -32,16 +32,21 @@ constexpr u32 kHud = 0x56820, kHudMoney = 0x556B0, kHudGear = 0x528D0, kDrawImag
 constexpr u32 kCards = 0x2BB5C4, kDigits = 0x2BB5F4, kLetters = 0x2BB5B8;  // image queues: pointers to them
 bool driving;       // the HUD is part of this frame
 u32 images;         // the queue being drawn
-float line_end, line_top;  // of the text on the left so far
+float line_end, line_top;  // of the line of text so far
+int line_place;            // and where it goes, all of it
 
 int place_image(float left, float top, float right, float bottom) {
     if (!driving || !images) return -1;
-    if (images == r32(kDigits)) return right <= 200 && bottom <= 140 ? gpu::kPlaceLeft : -1;          // the time
+    if (images == r32(kDigits)) return right <= 230 && bottom <= 140 ? gpu::kPlaceLeft : -1;          // the time, in Crazy X with hundredths
     if (images == r32(kCards)) return right <= 200 && right - left < 200 ? gpu::kPlaceLeft : -1;       // where to go
-    if (images == r32(kLetters)) {                                                                     // its name, letter by letter
-        const bool starts = left < 80 && top > 255 && bottom < 310, goes_on = std::abs(left - line_end) < 8 && std::abs(top - line_top) < 2;
-        if (starts || goes_on) { line_end = right; line_top = top; return gpu::kPlaceLeft; }
-        line_end = -100;
+    if (images == r32(kLetters)) {  // letter by letter
+        if (std::abs(left - line_end) >= 8 || std::abs(top - line_top) >= 2) {
+            line_place = left < 80 && top > 255 && bottom < 310 ? gpu::kPlaceLeft   // the name of where to go
+                         : left >= 400 && bottom <= 140         ? gpu::kPlaceRight  // the score in Crazy X
+                                                                : -1;
+        }
+        line_end = right; line_top = top;
+        return line_place;
     }
     return -1;
 }
