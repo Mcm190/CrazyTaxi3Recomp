@@ -181,6 +181,9 @@ int run_game(const Args& args, const PortInfo& port, Settings& settings, const f
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, port.title, (why + "\n\nThe log is " + str(data / "log.txt")).c_str(), nullptr);
     };
     if (port.start) port.start(settings);
+#ifndef _WIN32
+    if (const std::string fifo = args.value("--control"); !fifo.empty()) control(fifo);
+#endif
 
     std::atomic<bool> quit{false};
     OverlayContext oc;

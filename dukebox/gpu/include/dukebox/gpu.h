@@ -54,6 +54,8 @@ void set_overlay(int slot, std::vector<u32> pixels, int w, int h, int x = 0, int
 // Where the draws that follow sit on a widened picture (guest thread; -1: worked out from the draw).
 enum Place { kPlaceCentre, kPlaceLeft, kPlaceRight, kPlaceStretch };
 extern int hud_place;
+// The same for draws given in pixels, by where they are on the console's screen; null, or -1 as its answer: worked out.
+extern int (*hud_place_box)(float left, float top, float right, float bottom);
 
 struct Stats { u64 frames, pictures; u32 draws, vertices, textures, pipelines; float cpu_ms, gpu_ms, blended; };  // blended: the share of moving things found in the frame before
 Stats stats();

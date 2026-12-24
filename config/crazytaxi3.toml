@@ -9,7 +9,17 @@ sections = [".text", "PSGSFD00", "PSGSFD_I", "PSGSFD_B", "PSGSFD_P", "D3D", "XGR
 mmio = ["D3D", "DSOUND", "XPP"]
 data = [[0x100FC0, 0x105700], [0x10F228, 0x123440], [0x123440, 0x123620]]
 seeds = []
-hooks = []
+hooks = [
+  0x5E400,  # the thread that loads what every mode needs
+  0xE0BB7,  # Sleep
+  0x2C100,  # which part of the city to draw: range, how many pieces, angle
+  0x2C420,  # the pieces of one district in view
+  0x56820,  # everything on the screen while driving, and two parts of it:
+  0x556B0,  #   the money
+  0x528D0,  #   the gear
+  0xAC3C0,  # draws a queue of flat images
+  0xA7700,  # perspective: field of view, aspect, near, far
+]
 probes = []
 
 # Library functions the signature database has no name for.

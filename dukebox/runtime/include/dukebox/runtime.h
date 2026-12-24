@@ -20,6 +20,8 @@ void log_to(const std::string& file);  // as well as to the console
 extern std::function<void(const std::string&)> on_fatal;
 extern bool trace_kernel;
 
+std::string callers(const DukeCtx* c, u32 most);  // the guest functions being called, innermost first, as return addresses; null: of the running thread
+
 // ---- guest memory ----
 constexpr u32 kRam = 128u << 20;        // a retail console has 64 MB; the rest is headroom, as on a debug console
 constexpr u32 kContig = 0x80000000u;    // the same RAM, as contiguous allocations and the GPU see it

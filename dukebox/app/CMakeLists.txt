@@ -112,7 +112,7 @@ endif()
 
 set(_be ${DUKE_RMLUI_SOURCE_DIR}/Backends)
 add_library(duke_app STATIC src/main.cpp src/settings.cpp src/builder.cpp src/launcher.cpp src/launcher_model.cpp src/menu_ui.cpp
-  src/overlay.cpp src/soft_render.cpp src/sdl_image_shim.cpp ${_be}/RmlUi_Platform_SDL.cpp ${_be}/RmlUi_Renderer_SDL.cpp)
+  src/overlay.cpp src/soft_render.cpp src/sdl_image_shim.cpp src/control.cpp ${_be}/RmlUi_Platform_SDL.cpp ${_be}/RmlUi_Renderer_SDL.cpp)
 target_include_directories(duke_app PUBLIC include PRIVATE src src/shim ${_be})
 target_include_directories(duke_app SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/tomlplusplus/include)
 target_compile_definitions(duke_app PRIVATE RMLUI_SDL_VERSION_MAJOR=3)

@@ -453,11 +453,14 @@ int place_of(const Layout& l, const Source* src, u32 first, u32 last) {
     const Layout::Attr& a = l.a[0];
     if (a.size != 4 || a.type != 2) return kPlaceCentre;
     // Drawn in pixels. A colour or an earlier picture over the whole width covers the wider screen too.
-    float low = 1e9f, high = -1e9f;
+    float low = 1e9f, high = -1e9f, top = 1e9f, bottom = -1e9f;
     for (u32 i = first; i <= last; i++) {
-        const float x = rd_float(src[a.stream].base + size_t(i) * src[a.stream].stride + a.offset);
+        const u8* at = src[a.stream].base + size_t(i) * src[a.stream].stride + a.offset;
+        const float x = rd_float(at), y = rd_float(at + 4);
         low = std::min(low, x); high = std::max(high, x);
+        top = std::min(top, y); bottom = std::max(bottom, y);
     }
+    if (hud_place_box) if (const int p = hud_place_box(low, top, high, bottom); p >= 0) return p;
     if (low > 1 || high < float(t.width) - 1) return kPlaceCentre;
     const u32 tex = d.texture_res[0];
     if (!tex || (!d.ps && (ts(0, tColorOp) & 31) <= 1)) return kPlaceStretch;
@@ -634,6 +637,7 @@ FILE* dump = nullptr;
 
 void dump_draw(const Draw& dr, const PipelineKey& k, const Layout& l, const Source* src, const std::vector<u32>& indices, const TransformBlock& x, const PixelBlock& p) {
     std::fprintf(dump, "draw %zu: %zu indices, topology %d, target %X, identity %llX\n", frame->draws.size() - 1, indices.size(), k.topology & 15, current_target.color.addr, (unsigned long long)dr.identity);
+    std::fprintf(dump, "  called from%s\n", callers(nullptr, 12).c_str());
     std::fprintf(dump, "  %s blend %d lighting %d flags %X sources %X texgen %X transforms %X sizes %X; fog %d\n", k.vs[0] ? "screen" : "world", k.vs[1], k.vs[2], k.vs[3], k.vs[4], k.vs[6], k.vs[7], k.vs[8], k.vs[5]);
     if (k.ps[0]) {
         std::fprintf(dump, "  pixel shader, %u combiners, modes %X, inputs %X, final %08X %08X\n", k.ps[47] & 15, k.ps[1], k.ps[50], k.ps[45], k.ps[46]);

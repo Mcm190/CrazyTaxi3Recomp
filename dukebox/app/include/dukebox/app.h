@@ -55,5 +55,6 @@ struct PortInfo {
 };
 
 int main(int argc, char** argv, const PortInfo& port);
+void control(const std::string& fifo);  // development: commands from a script (control.cpp)
 
 }  // namespace duke::app
