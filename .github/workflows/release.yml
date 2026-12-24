@@ -1,0 +1,111 @@
+# Builds the Linux AppImage and the Windows zip. Neither has game code in it: the program builds that on the player's
+# computer from their own disc, so no disc is needed here.
+#
+# Run by hand it keeps both as workflow artifacts. A tag vX.Y.Z also publishes them as a release.
+name: Build and release
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+  APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+  APPIMAGE_RUNTIME_URL: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+  APPIMAGE_RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+
+jobs:
+  linux:
+    name: Linux AppImage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: No game data
+        run: "! git ls-files | grep -iE '\\.(iso|xiso|xbe|afs|adx|sfd|art|mdl)$'"
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; else v="$(sed -n 's/^project(.* VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)-dev.${GITHUB_SHA::7}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake g++ pkg-config glslang-tools file \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libdrm-dev libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev libibus-1.0-dev
+      - name: Fetch zig and SDL 3
+        run: dukebox/tools/fetch.sh linux && dukebox/tools/fetch.sh sdl
+      - name: Build
+        run: |
+          cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DDUKE_ZIG_DIR="$PWD/build/zig" -DCMAKE_PREFIX_PATH="$PWD/build/linux-deps"
+          cmake --build build/linux
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TITLE: Crazy Taxi 3 Recompiled
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          curl -fsSL --proto '=https' -o build/dl/appimagetool "$APPIMAGETOOL_URL"
+          curl -fsSL --proto '=https' -o build/dl/runtime-x86_64 "$APPIMAGE_RUNTIME_URL"
+          echo "$APPIMAGETOOL_SHA256  build/dl/appimagetool" | sha256sum -c
+          echo "$APPIMAGE_RUNTIME_SHA256  build/dl/runtime-x86_64" | sha256sum -c
+          chmod +x build/dl/appimagetool
+          export APPIMAGETOOL="$PWD/build/dl/appimagetool" APPIMAGE_RUNTIME="$PWD/build/dl/runtime-x86_64"
+          dukebox/tools/package.sh linux CrazyTaxi3Recomp "$VERSION" build/linux/CrazyTaxi3Recomp dist
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/*.AppImage, if-no-files-found: error, compression-level: 0 }
+
+  windows:
+    name: Windows zip
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; else v="$(sed -n 's/^project(.* VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)-dev.${GITHUB_SHA::7}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake zip unzip glslang-tools
+      - name: Fetch the compilers and SDL 3
+        run: dukebox/tools/fetch.sh windows
+      - name: Build
+        run: |
+          cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/dukebox/cmake/zig-windows.cmake"
+          cmake --build build-win
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: dukebox/tools/package.sh windows CrazyTaxi3Recomp "$VERSION" build-win/CrazyTaxi3Recomp dist
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/*.zip, if-no-files-found: error, compression-level: 0 }
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ linux, windows ]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist, pattern: "{linux,windows}", merge-multiple: true }
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          gh release create "$tag" dist/* --title "Crazy Taxi 3 Recompiled ${tag#v}" --notes-file .github/release-notes.md

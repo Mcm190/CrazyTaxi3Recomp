@@ -1,0 +1,29 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Crazy Taxi 3: High Roller",
+  "system": "Xbox",
+  "type": "recomp",
+  "project": "Crazy Taxi 3 Recompiled",
+  "status": "in-development",
+  "original": {
+    "region": "USA",
+    "serial": "SE-004"
+  },
+  "targets": [
+    "Windows",
+    "Linux"
+  ],
+  "toolchain": "Dukebox",
+  "approach": "Static recompilation of the x86 code to C, native Vulkan renderer at the Direct3D 8 level (no GPU emulation, no JIT); the game code is built on the player's PC from their own disc on first run",
+  "maintainers": [
+    {
+      "name": "Mcm190",
+      "link": "https://github.com/Mcm190"
+    }
+  ],
+  "launchers": [
+    {
+      "path": "recomplauncher.json"
+    }
+  ]
+}

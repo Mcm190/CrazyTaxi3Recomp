@@ -1,0 +1,442 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Crazy Taxi 3 Recompiled",
+  "repo": "Mcm190/CrazyTaxi3Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Crazy Taxi 3: High Roller (USA) Xbox disc image (.iso)",
+      "help": "Needs exactly the original Xbox USA release: title ID SE-004 (53450004), region North America. An image of the whole disc or of its game partition both work. European and Japanese versions do not.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso",
+            "xiso"
+          ]
+        }
+      ]
+    }
+  ],
+  "start": {
+    "program": [
+      "CrazyTaxi3Recomp.exe",
+      "AppRun"
+    ],
+    "args": [
+      "--no-launcher",
+      "--data",
+      "{data}",
+      "--rom={input:game}"
+    ]
+  },
+  "prepare": {
+    "program": [
+      "CrazyTaxi3Recomp.exe",
+      "AppRun"
+    ],
+    "args": [
+      "--prepare",
+      "--data",
+      "{data}",
+      "--rom={input:game}"
+    ],
+    "label": "Build the game from your disc",
+    "done": [
+      "{data}/gamecode/crazytaxi3_game.stamp"
+    ]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/settings.ini"
+        }
+      ]
+    }
+  ],
+  "saves": [
+    "{data}/hdd"
+  ],
+  "folders": {
+    "game": [
+      {
+        "path": "{data}/gamecode"
+      }
+    ],
+    "saves": [
+      {
+        "path": "{data}"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}"
+      }
+    ]
+  },
+  "exit_codes": {
+    "1": "Something went wrong. setup.log or log.txt in the game's data folder says what.",
+    "2": "That's not the right disc. This needs Crazy Taxi 3: High Roller (USA) for the original Xbox.",
+    "5": "The game stopped with an error. log.txt in the game's data folder says why."
+  },
+  "settings": [
+    {
+      "id": "window",
+      "label": "Window mode",
+      "help": "Alt+Enter or F11 switches at any time.",
+      "choices": [
+        {
+          "label": "Windowed",
+          "set": {
+            "fullscreen": "false"
+          }
+        },
+        {
+          "label": "Fullscreen",
+          "set": {
+            "fullscreen": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "fullscreen": "false"
+      }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "help": "How finely the game is drawn. More than your screen shows makes edges smoother.",
+      "choices": [
+        {
+          "label": "Match window",
+          "set": {
+            "resolution": "window"
+          }
+        },
+        {
+          "label": "480p (original)",
+          "set": {
+            "resolution": "480"
+          }
+        },
+        {
+          "label": "720p",
+          "set": {
+            "resolution": "720"
+          }
+        },
+        {
+          "label": "1080p",
+          "set": {
+            "resolution": "1080"
+          }
+        },
+        {
+          "label": "1440p",
+          "set": {
+            "resolution": "1440"
+          }
+        },
+        {
+          "label": "4K",
+          "set": {
+            "resolution": "2160"
+          }
+        },
+        {
+          "label": "8K",
+          "set": {
+            "resolution": "4320"
+          }
+        }
+      ],
+      "defaults": {
+        "resolution": "window"
+      }
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect ratio",
+      "help": "Wider pictures show more of the game. Nothing is stretched.",
+      "choices": [
+        {
+          "label": "Fit window",
+          "set": {
+            "aspect": "window"
+          }
+        },
+        {
+          "label": "4:3 (original)",
+          "set": {
+            "aspect": "4:3"
+          }
+        },
+        {
+          "label": "16:10",
+          "set": {
+            "aspect": "16:10"
+          }
+        },
+        {
+          "label": "16:9",
+          "set": {
+            "aspect": "16:9"
+          }
+        },
+        {
+          "label": "21:9 (ultrawide)",
+          "set": {
+            "aspect": "21:9"
+          }
+        },
+        {
+          "label": "32:9 (super ultrawide)",
+          "set": {
+            "aspect": "32:9"
+          }
+        }
+      ],
+      "defaults": {
+        "aspect": "window"
+      }
+    },
+    {
+      "id": "hud_layout",
+      "label": "HUD position",
+      "help": "On a picture wider than 4:3.",
+      "choices": [
+        {
+          "label": "Centred",
+          "set": {
+            "hud_layout": "center"
+          }
+        },
+        {
+          "label": "At the edges",
+          "set": {
+            "hud_layout": "edges"
+          }
+        }
+      ],
+      "defaults": {
+        "hud_layout": "center"
+      }
+    },
+    {
+      "id": "frame_rate",
+      "label": "Frame rate",
+      "help": "The game runs at 60. Auto adds pictures in between on screens faster than 100 Hz.",
+      "choices": [
+        {
+          "label": "Auto",
+          "set": {
+            "fps": "auto"
+          }
+        },
+        {
+          "label": "60 (original)",
+          "set": {
+            "fps": "60"
+          }
+        },
+        {
+          "label": "120",
+          "set": {
+            "fps": "120"
+          }
+        }
+      ],
+      "defaults": {
+        "fps": "auto"
+      }
+    },
+    {
+      "id": "draw_distance",
+      "label": "Draw distance",
+      "help": "How far away the city is drawn.",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "draw_distance": "1"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "draw_distance": "2"
+          }
+        },
+        {
+          "label": "3x",
+          "set": {
+            "draw_distance": "3"
+          }
+        }
+      ],
+      "defaults": {
+        "draw_distance": "1"
+      }
+    },
+    {
+      "id": "show_fps",
+      "label": "FPS counter",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "show_fps": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "show_fps": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "show_fps": "false"
+      }
+    },
+    {
+      "id": "present_with",
+      "label": "Shown with",
+      "help": "Windows only. The game is drawn with Vulkan either way; this picks what puts the picture on the screen.",
+      "choices": [
+        {
+          "label": "Vulkan",
+          "set": {
+            "present_with": "vulkan"
+          }
+        },
+        {
+          "label": "DirectX 12",
+          "set": {
+            "present_with": "d3d12"
+          }
+        }
+      ],
+      "defaults": {
+        "present_with": "vulkan"
+      },
+      "advanced": true
+    },
+    {
+      "id": "frame_timing",
+      "label": "Frame timing",
+      "help": "Match display follows your screen when it is within 0.5% of the console's 59.94 Hz.",
+      "choices": [
+        {
+          "label": "Match display",
+          "set": {
+            "frame_timing": "display"
+          }
+        },
+        {
+          "label": "Exact 59.94 Hz",
+          "set": {
+            "frame_timing": "exact"
+          }
+        }
+      ],
+      "defaults": {
+        "frame_timing": "display"
+      },
+      "advanced": true
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "group": "Sound",
+      "slider": {
+        "key": "volume",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%d"
+      },
+      "defaults": {
+        "volume": "100"
+      }
+    },
+    {
+      "id": "loud_sounds",
+      "label": "Loud sounds",
+      "help": "When too much plays at once, the console's mix is cut off. Softened rounds the peaks off.",
+      "choices": [
+        {
+          "label": "As on console",
+          "set": {
+            "clip": "hard"
+          }
+        },
+        {
+          "label": "Softened",
+          "set": {
+            "clip": "soft"
+          }
+        }
+      ],
+      "defaults": {
+        "clip": "soft"
+      },
+      "group": "Sound"
+    },
+    {
+      "id": "mouse",
+      "label": "Mouse movement",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mouse": "off"
+          }
+        },
+        {
+          "label": "Steering",
+          "set": {
+            "mouse": "steer"
+          }
+        },
+        {
+          "label": "Right stick",
+          "set": {
+            "mouse": "look"
+          }
+        }
+      ],
+      "defaults": {
+        "mouse": "off"
+      },
+      "group": "Controls"
+    },
+    {
+      "id": "rumble",
+      "label": "Rumble",
+      "group": "Controls",
+      "slider": {
+        "key": "rumble",
+        "min": 0,
+        "max": 100,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "rumble": "100"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "saves",
+      "label": "Saves and settings",
+      "help": "Your saves, settings and logs.",
+      "open": "saves"
+    }
+  ]
+}
