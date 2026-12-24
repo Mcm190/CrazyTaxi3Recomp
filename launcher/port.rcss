@@ -1,0 +1,58 @@
+/* Crazy Taxi 3's theme over the shared one (Dukebox: app/frontend/dukebox.rcss): the same screens on hot orange,
+   with the game's yellow, red and black (tools/make_art.py). */
+
+/* ---- launcher ---- */
+#backdrop { decorator: image(backdrop.png cover center bottom); }
+.band { background-color: transparent; }
+#launcher { top: 9%; }
+#l-title {
+	font-size: 74dp;
+	letter-spacing: 3dp;
+	color: #111111;
+}
+#l-sub { color: #111111; font-weight: 600; }
+#lmenu { margin-top: 40dp; }
+.litem {
+	width: 400dp;
+	height: 54dp;
+	line-height: 54dp;
+	margin: 0 auto 10dp auto;
+	font-size: 27dp;
+	font-weight: 600;
+	color: #ffffff;
+	background-color: #111111;
+	border-radius: 12dp;
+}
+.litem:hover { background-color: #3a3a40; }
+.litem:focus { color: #ffffff; background-color: #d4121a; }
+#l-disc { width: 470dp; margin: 26dp auto 0 auto; color: #111111; font-weight: 600; }
+#l-disc.ok { color: #0b5a26; }
+#l-disc.bad { color: #b0000c; }
+#l-change { top: 88%; color: #111111; font-weight: 600; }
+#l-change:hover, #l-change:focus { color: #d4121a; }
+#version, #l-hints { color: #111111; }
+#l-hints .glyph { color: #111111; }
+
+/* ---- setup step ---- */
+#prepare { background-color: #111111; decorator: image(backdrop.png cover center bottom); }
+#pr-box { left: 22%; top: 27%; width: 48%; padding: 34dp 4%; background-color: rgba(17, 17, 17, 245); border-radius: 16dp; }
+#pr-title { color: #ffe000; }
+#pr-fill { background-color: #ffe000; }
+#pr-bar { background-color: #3a3a40; }
+#pr-note { color: #d0d0d4; }
+
+/* ---- options ---- */
+#panel { background-color: rgba(18, 18, 20, 250); }
+body.ingame #panel { background-color: rgba(18, 18, 20, 232); }
+#ptabs, #pfoot, #pdesc { border-color: #3a3a40; }
+.ptab.active { color: #ffe000; border-bottom-color: #ffe000; }
+.ptab:focus, .pclose:hover, .pclose:focus, .mini:focus, .prow:focus, .prow.focusable:focus { background-color: rgba(255, 224, 0, 34); }
+.prow:focus, .prow.focusable:focus { border-left-color: #ffe000; }
+.prow:focus .chev, .mini:focus, .pad-player { color: #ffe000; }
+.fill, .switch.on, .prow.pending .pend, .orow.pending .pend { background-color: #ffe000; }
+.prow:focus .inline-button { background-color: #ffe000; color: #111111; }
+.opt.sel { border-bottom-color: #ffe000; }
+.prow.pending .plabel, .orow.pending .oname, #pending, #pdesc-note { color: #ffe95c; }
+.button:focus, .button.attention { border-color: #ffe000; }
+.button:focus { background-color: rgba(255, 224, 0, 44); }
+.button.attention { color: #ffe95c; }

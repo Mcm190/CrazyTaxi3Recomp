@@ -1,0 +1,25 @@
+# dukebox-translate: Xbox executable in, C out. Runs on the player's PC, so it depends on nothing at run time.
+set(ZYDIS_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(ZYDIS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(ZYDIS_BUILD_DOXYGEN OFF CACHE BOOL "" FORCE)
+set(ZYDIS_BUILD_MAN OFF CACHE BOOL "" FORCE)
+set(ZYDIS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(ZYDIS_FEATURE_ENCODER OFF CACHE BOOL "" FORCE)
+set(ZYAN_FORCE_ASSERTS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(zydis GIT_REPOSITORY https://github.com/zyantific/zydis.git
+  GIT_TAG v4.1.1 GIT_SHALLOW ON EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(zydis)
+# Finds Microsoft's library functions in a game. Only its sources: its own build turns warnings into errors.
+FetchContent_Declare(xbsymboldatabase GIT_REPOSITORY https://github.com/Cxbx-Reloaded/XbSymbolDatabase.git
+  GIT_TAG 20eced544726f5558c5a408458f38a086cc4e543 SOURCE_SUBDIR none EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(xbsymboldatabase)
+file(GLOB _xbsdb ${xbsymboldatabase_SOURCE_DIR}/src/lib/*.c ${xbsymboldatabase_SOURCE_DIR}/src/OOVPADatabase/*.c)
+add_library(xbsdb STATIC ${_xbsdb})
+target_include_directories(xbsdb PUBLIC ${xbsymboldatabase_SOURCE_DIR}/include PRIVATE ${xbsymboldatabase_SOURCE_DIR}/src/OOVPADatabase ${xbsymboldatabase_SOURCE_DIR}/src/lib)
+target_compile_options(xbsdb PRIVATE -w)
+add_executable(dukebox-translate src/main.cpp src/xbe.cpp src/analysis.cpp src/emit.cpp src/symbols.cpp)
+target_include_directories(dukebox-translate PRIVATE ${PROJECT_SOURCE_DIR}/third_party/tomlplusplus/include)
+target_link_libraries(dukebox-translate PRIVATE Zydis xbsdb)
+if(WIN32)
+  target_link_options(dukebox-translate PRIVATE -static)
+endif()

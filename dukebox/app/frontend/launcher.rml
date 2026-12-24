@@ -1,0 +1,22 @@
+<rml>
+<head>
+	<title>Dukebox</title>
+	<link type="text/rcss" href="dukebox.rcss"/>
+	<!-- A port's own frontend/port.rcss is linked after this
+	     by the launcher when present, so it can override colours or add art. The screens are
+	     generated into #page by app/src/menu_ui.cpp; the same document is shown before the
+	     game (SDL renderer) and over it (CPU renderer, body class "ingame"). -->
+</head>
+<body>
+	<div id="page"></div>
+	<!-- The port's setup step (building the game code from the player's disc): launcher.cpp. -->
+	<div id="prepare">
+		<div id="pr-box">
+			<div id="pr-title">Building your game</div>
+			<div id="pr-text"></div>
+			<div id="pr-bar"><div id="pr-fill"></div></div>
+			<div id="pr-note"></div>
+		</div>
+	</div>
+</body>
+</rml>

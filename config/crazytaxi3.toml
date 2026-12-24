@@ -1,6 +1,8 @@
 # What the translator needs to know about Crazy Taxi 3 (USA). Addresses only; nothing from the game.
 [game]
 id = "crazytaxi3"
+code_hash = "7041E3504B0235A7"  # of the sections below, see dukebox-translate
+prefer = "PRESS START"          # discs with more than one version of the program: the English one
 
 [code]
 sections = [".text", "PSGSFD00", "PSGSFD_I", "PSGSFD_B", "PSGSFD_P", "D3D", "XGRPH", "DSOUND", "XPP"]
