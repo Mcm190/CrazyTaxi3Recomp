@@ -14,6 +14,8 @@ hooks = [
   0xE0BB7,  # Sleep
   0x2C100,  # which part of the city to draw: range, how many pieces, angle
   0x2C420,  # the pieces of one district in view
+  0x2EE30,  # loads what the next camera will see: a view,
+  0x2EDB0,  #   or one piece
   0x56820,  # everything on the screen while driving, and two parts of it:
   0x556B0,  #   the money
   0x528D0,  #   the gear

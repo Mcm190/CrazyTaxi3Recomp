@@ -59,7 +59,7 @@
     }
   ],
   "saves": [
-    "{data}/hdd"
+    "{data}/hdd/partition1"
   ],
   "folders": {
     "game": [

@@ -17,6 +17,7 @@ constexpr u32 kCityView = 0x2C100, kCityDistrict = 0x2C420, kPerspective = 0xA77
 constexpr u32 kCityRange = 0x2219F4;      // float: how far away a piece may be
 constexpr u32 kCityPieces = 0x2219F8;     // at most so many are drawn, the nearest ones
 constexpr u32 kCityListed = 0x2219FC;     // pieces found so far
+constexpr u32 kPreloadView = 0x2EE30, kPreloadPiece = 0x2EDB0;  // loads what a camera is about to see
 constexpr u32 kCityListSize = 256, kCitySlots = 64;  // room in the list; pieces that fit in memory at a time
 constexpr u32 kCitySin = 0x222E14, kCityCos = 0x222E1C;  // the angle between straight ahead and the edge of the view
 constexpr u32 kLensFov = 0x103470;        // in the graphics object: radians, for its visibility tests
@@ -24,6 +25,7 @@ constexpr u32 kLensFov = 0x103470;        // in the graphics object: radians, fo
 std::atomic<int> draw_distance{1};
 std::atomic<bool> loaded{false};
 float city_range;  // the game's own
+int own_view;      // frames in which the city is drawn no farther than on the console
 
 float widening() { return std::max(1.0f, gpu::picture_shape.load() * 0.75f); }
 
@@ -57,7 +59,7 @@ void start_hud() {
         hook(f, [f](DukeCtx* c) { gpu::hud_place = gpu::kPlaceRight; original(f)(c); gpu::hud_place = -1; });
     hook(kDrawImages, [](DukeCtx* c) { images = c->r[DUKE_ECX]; line_end = -100; original(kDrawImages)(c); images = 0; });
     gpu::hud_place_box = place_image;
-    gpu::on_frame = [](DukeCtx*, u64) { driving = false; };
+    gpu::on_frame = [](DukeCtx*, u64) { driving = false; if (own_view > 0) own_view--; };
 }
 
 void start(const app::Settings&) {
@@ -77,7 +79,9 @@ void start(const app::Settings&) {
     hook(kCityView, [](DukeCtx* c) {
         original(kCityView)(c);
         const float wide = widening();
-        const int far = draw_distance;
+        // Pieces come from the disc one by one. Before a camera jumps, the game loads what it will see into slots that
+        // it knows to be free, so there the distant pieces have to go.
+        const int far = own_view > 0 ? 1 : draw_distance.load();
         city_range = rd<float>(kCityRange);
         if (far > 1) wr(kCityRange, city_range * float(far));
         if (far > 1 || wide > 1) w32(kCityPieces, std::min(u32(float(r32(kCityPieces)) * wide * float(far)), kCitySlots - 6));
@@ -87,6 +91,7 @@ void start(const app::Settings&) {
             wr(kCityCos, std::cos(a));
         }
     });
+    for (const u32 f : {kPreloadView, kPreloadPiece}) hook(f, [f](DukeCtx* c) { own_view = 20 * 60; original(f)(c); });
     hook(kCityDistrict, [](DukeCtx* c) {
         // (district, lists, …): the list's pieces that pass are added to one of 256 entries, which the game knows
         // to be enough for its own range.
