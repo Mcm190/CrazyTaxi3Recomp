@@ -6,9 +6,10 @@
 //   PROGRAM --prepare --rom FILE check the disc and build the game code without a window, then exit
 //                                (prints "progress <0-1> <text>"; for launchers such as RecompLauncher)
 //   --data DIR                   settings, saves and the built game code in DIR instead of the user's folder
-//   --window / --fullscreen      this time only
+//   --window / --fullscreen      this time only; --size 2560x1440: the window, in pixels
 //   --library FILE               game code built elsewhere (development)
-//   --screenshot FILE [--tab T]  pictures of the launcher's screens (development)
+//   --pictures DIR               the launcher's screens as PNG files, without a window (development)
+//   --control FIFO               commands from a script, see control.cpp (development, not on Windows)
 // Exit codes: 0 fine, 1 failed, 2 wrong disc, 5 the game stopped with an error.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -21,11 +22,15 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <thread>
 
 #include "builder.h"
-#include "menu_ui.h"
+#include "launcher.h"
+#include "options.h"
+#include "overlay.h"
+#include "paths.h"
 
 namespace duke::app {
 namespace fs = std::filesystem;
@@ -60,21 +65,35 @@ fs::path default_data(const PortInfo& port) {
 }
 
 void apply(const Settings& s, const PortInfo& port) {
-    gpu::settings.render_scale = float(std::clamp(s.get_int("scale", 2), 1, 12));
-    gpu::settings.expanded = port.widescreen && s.get("aspect", "expanded") != "original";
+    const float shape = shape_wanted(s);
+    gpu::settings.expanded = port.widescreen && (shape <= 0 || shape > 4.0f / 3 + 0.01f);
+    gpu::settings.shape = shape > 0 ? shape : 0;
     gpu::settings.hud_edges = port.hud_edges && s.get("hud_layout", "center") == "edges";
     const std::string fps = s.get("fps", "auto");
     gpu::settings.in_between = fps == "120" ? 2 : fps == "60" ? 0 : 1;
     gpu::settings.vsync = s.get_bool("vsync", true);
     gpu::settings.anisotropy = s.get("filtering", "16") == "original" ? 1 : 16;
-    audio::settings.volume = float(std::clamp(s.get_int("volume", 100), 0, 100)) / 100;
+    audio::settings.volume = float(volume_of(s, "volume", 100, 0, 100)) / 100;
     audio::settings.reverb = s.get_bool("reverb", true);
     audio::settings.soft_clip = s.get("clip", "soft") != "hard";
-    input::settings.rumble = float(std::clamp(s.get_int("rumble", 100), 0, 100)) / 100;
+    input::settings.rumble = float(volume_of(s, "rumble", 100, 0, 100)) / 100;
     const std::string mouse = s.get("mouse", "off");
     input::settings.mouse = mouse == "steer" && port.mouse_steering ? input::Settings::Steer : mouse == "look" ? input::Settings::Look : input::Settings::Off;
-    input::settings.mouse_speed = float(std::clamp(s.get_int("mouse_speed", 100), 10, 200)) / 100;
+    input::settings.mouse_speed = float(volume_of(s, "mouse_speed", 100, 10, 200)) / 100;
+    input::settings.deadzone = float(volume_of(s, "deadzone", 12, 0, 40)) / 100;
     if (port.apply) port.apply(s);
+}
+
+// The setting `resolution`: so many lines, or as many as the picture has in the window.
+void match_window(SDL_Window* w, const Settings& s) {
+    float lines = float(lines_wanted(s));
+    if (lines <= 0) {
+        int ww = 0, wh = 0;
+        SDL_GetWindowSizeInPixels(w, &ww, &wh);
+        const float shape = !gpu::settings.expanded ? 4.0f / 3 : gpu::settings.shape > 0 ? gpu::settings.shape.load() : 0;
+        lines = shape > 0 ? std::min(float(wh), float(ww) / shape) : float(wh);
+    }
+    gpu::settings.render_scale = std::clamp(lines, 240.0f, 5760.0f) / 480;
 }
 
 // The console shows 59.94 frames a second. A display within half a percent of that, or of a multiple, sets the pace.
@@ -142,13 +161,12 @@ int run_game(const Args& args, const PortInfo& port, Settings& settings, const f
     const DukeGameEntry entry = load_game_library(library, &e);
     if (!entry) return failed("The game code can't be loaded (" + e + ").\n" + str(library));
     if (!memory_init(&e)) return failed(e);
-    std::vector<u8> xbe;
-    const DiscCheck check = check_disc(image, info, &xbe);
-    if (check.status == DiscStatus::Unreadable) return failed("The disc image can't be read: " + check.detail + "\n" + image);
-    if (check.status != DiscStatus::Verified) { failed(std::string("That is a different game or release. This needs ") + port.disc_name + "."); return 2; }
+    const Found found = look_at_disc(image, info);
+    if (found.kind == Found::Unreadable) return failed("The disc image can't be read: " + found.why + ".\n" + image);
+    if (found.kind != Found::Right) { failed(std::string("That is a different game or release. This needs ") + port.disc_name + "."); return 2; }
     auto disc = open_disc(image, &e);
     std::vector<std::string> mods, replaced;
-    for (const ModEntry& m : list_mods(data / "mods", settings.get("mods"))) if (m.enabled) mods.push_back(str(data / "mods" / from_u8(m.name)));
+    for (const Mod& m : find_mods(data / "mods", settings)) if (m.on) mods.push_back(str(data / "mods" / path_of(m.name)));
     if (!mods.empty()) {
         disc = add_mods(std::move(disc), mods, &replaced);
         log("mods: %zu folders, %zu files", mods.size(), replaced.size());
@@ -156,13 +174,14 @@ int run_game(const Args& args, const PortInfo& port, Settings& settings, const f
     set_disc(std::move(disc));
     set_hdd(str(data / "hdd"));
     Program p;
-    if (e = load_xbe(xbe, &p); !e.empty()) return failed(e);
+    if (e = load_xbe(found.program, &p); !e.empty()) return failed(e);
     bind_game(entry());
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return failed(SDL_GetError());
     const bool full = !args.flag("--window") && (args.flag("--fullscreen") || settings.get_bool("fullscreen", false));
     int w = settings.get_int("window_w", 1280), h = settings.get_int("window_h", 720);
     if (const std::string size = args.value("--size"); !size.empty()) std::sscanf(size.c_str(), "%dx%d", &w, &h);
+    const bool sized = !args.value("--size").empty() && !full;  // in pixels, whatever the desktop's scale
     SDL_Window* window = SDL_CreateWindow(port.window, std::max(w, 320), std::max(h, 240), SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (full ? SDL_WINDOW_FULLSCREEN : 0));
     if (!window) return failed(std::string("No window: ") + SDL_GetError());
     set_icon(window, port);
@@ -170,38 +189,35 @@ int run_game(const Args& args, const PortInfo& port, Settings& settings, const f
     gpu::settings.cache_dir = str(data / "cache");
     std::error_code ec;
     fs::create_directories(data / "cache", ec);
-    const std::string textures = settings.get("texture_pack");
-    gpu::settings.texture_dir = texture_pack_on(textures) ? str(texture_pack_dir(textures, data)) : "";
+    gpu::settings.texture_dir = settings.get_bool("texture_pack", false) ? str(data / "textures") : "";
     gpu::settings.texture_dump = settings.get_bool("dump_textures", false) ? str(data / "texture_dump") : "";
     apply(settings, port);
+    if (sized) SDL_SetWindowSize(window, int(std::lround(w / SDL_GetWindowPixelDensity(window))), int(std::lround(h / SDL_GetWindowPixelDensity(window))));
+    match_window(window, settings);
     if (!gpu::start(window, &e) || !gpu::install_d3d8(&e) || !audio::start(&e) || !input::start(&e)) return failed(e);
-    input::set_bindings(read_bindings(port, str(data)));
+    input::set_bindings(load_controls(port, data));
     match_display(window, settings);
     on_fatal = [&](const std::string& why) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, port.title, (why + "\n\nThe log is " + str(data / "log.txt")).c_str(), nullptr);
     };
     if (port.start) port.start(settings);
-#ifndef _WIN32
-    if (const std::string fifo = args.value("--control"); !fifo.empty()) control(fifo);
-#endif
 
     std::atomic<bool> quit{false};
-    OverlayContext oc;
-    oc.settings = &settings;
-    oc.port = &port;
-    oc.program = program_dir;
-    oc.quit = [&] { quit = true; };
-    oc.bindings_changed = [&] { input::set_bindings(read_bindings(port, str(data))); };
-    oc.applied = [&] {
-        apply(settings, port);
-        match_display(window, settings);
-        SDL_SetWindowFullscreen(window, settings.get_bool("fullscreen", false));
-    };
-    Overlay overlay(oc);
+    bool full_wanted = settings.get_bool("fullscreen", false);
+    Overlay overlay(settings, port, program_dir, data, {
+        [&] {
+            apply(settings, port);
+            match_window(window, settings);
+            match_display(window, settings);
+            if (const bool f = settings.get_bool("fullscreen", false); f != full_wanted) SDL_SetWindowFullscreen(window, full_wanted = f);
+            settings.save();
+        },
+        [&] { input::set_bindings(load_controls(port, data)); },
+        [&] { quit = true; }});
     Counter counter;
     std::thread([&] { run(p); log("the game ended"); quit = true; }).detach();
 
-    u64 moved = 0;
+    u64 moved = 0, resized = 0;
     bool cursor = true;
     while (!quit) {
         // Woken by events, and often enough for the mouse and controllers to feel immediate.
@@ -217,18 +233,20 @@ int run_game(const Args& args, const PortInfo& port, Settings& settings, const f
                 }
                 break;
             case SDL_EVENT_MOUSE_MOTION: moved = SDL_GetTicks(); break;
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: resized = SDL_GetTicks(); break;
             case SDL_EVENT_WINDOW_RESIZED:
-                if (!(SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED))) { settings.set("window_w", std::to_string(ev.window.data1)); settings.set("window_h", std::to_string(ev.window.data2)); }
+                if (!sized && !(SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED))) { settings.set("window_w", std::to_string(ev.window.data1)); settings.set("window_h", std::to_string(ev.window.data2)); }
                 break;
             case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
             case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED: match_display(window, settings); break;
             default: break;
             }
-            if (!overlay.on_event(ev)) input::event(ev);
+            if (!overlay.event(ev)) input::event(ev);
             else if (ev.type == SDL_EVENT_GAMEPAD_ADDED || ev.type == SDL_EVENT_GAMEPAD_REMOVED) input::event(ev);
         }
+        if (resized && SDL_GetTicks() - resized > 150) { resized = 0; match_window(window, settings); }  // once it has settled
         input::update();
-        overlay.tick(window, gpu::stats().frames);
+        overlay.update(window);
         counter.tick(window, settings.get_bool("show_fps", false));
         // The mouse belongs to the game while it steers; otherwise it hides when left alone.
         const bool grab = input::settings.mouse != input::Settings::Off && !overlay.is_open() && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS);
@@ -251,15 +269,15 @@ int main(int argc, char** argv, const PortInfo& port) {
     for (int i = 1; i < argc; i++) args.all.push_back(argv[i]);
     if (args.flag("--version")) { std::printf("%s %s\n", port.title, port.version); return 0; }
     const char* base = SDL_GetBasePath();
-    const fs::path program = from_u8(base ? base : "./");
+    const fs::path program = path_of(base ? base : "./");
     const std::string data_arg = args.value("--data");
-    const fs::path data = fs::absolute(data_arg.empty() ? default_data(port) : from_u8(data_arg));
+    const fs::path data = fs::absolute(data_arg.empty() ? default_data(port) : path_of(data_arg));
     std::error_code ec;
     fs::create_directories(data, ec);
     log_to(str(data / "log.txt"));
     log("%s %s", port.title, port.version);
     Settings settings;
-    settings.load(str(data / "settings.ini"));
+    settings.open(str(data / "settings.ini"));
     const GameInfo info = load_game_info(program / (std::string(port.id) + ".toml"));
     const Builder builder(port, program, data);
     const std::string library = args.value("--library");
@@ -272,10 +290,10 @@ int main(int argc, char** argv, const PortInfo& port) {
         if (rom.empty()) return wrong("No disc image was given.");
         if (!info.error.empty()) { std::printf("%s\n", info.error.c_str()); return 1; }
         say(0, "Checking your disc");
-        rom = str(fs::absolute(from_u8(rom)));
-        const DiscCheck c = check_disc(rom, info);
-        if (c.status == DiscStatus::Unreadable) return wrong("That disc image can't be read. Use an .iso of your disc, or a folder with its files.");
-        if (c.status != DiscStatus::Verified) return wrong(std::string("That's a different game or release. This needs ") + port.disc_name + ".");
+        rom = str(fs::absolute(path_of(rom)));
+        const Found c = look_at_disc(rom, info);
+        if (c.kind == Found::Unreadable) return wrong("That disc image can't be read. Use an .iso of your disc, or a folder with its files.");
+        if (c.kind != Found::Right) return wrong(std::string("That's a different game or release. This needs ") + port.disc_name + ".");
         settings.set("disc", rom);
         settings.save();
         if (!builder.up_to_date()) {
@@ -290,42 +308,33 @@ int main(int argc, char** argv, const PortInfo& port) {
         return 0;
     }
 
-    if (!rom.empty()) settings.set("disc", str(fs::absolute(from_u8(rom))));
-    static std::unique_ptr<BuildProgress> progress;
-    LaunchContext lc;
-    lc.settings = &settings;
-    lc.port = &port;
-    lc.program = program;
-    lc.screenshot = from_u8(args.value("--screenshot"));
-    lc.tab = args.value("--tab");
-    if (const std::string size = args.value("--size"); !size.empty()) std::sscanf(size.c_str(), "%dx%d", &lc.width, &lc.height);
-    lc.prepare_needed = [&] { return library.empty() && !builder.up_to_date(); };
-    lc.prepare_start = [&](const std::string& disc) {
-        progress = std::make_unique<BuildProgress>();
-        std::thread([&builder, disc, p = progress.get()] { builder.build(disc, *p); }).detach();
-    };
-    lc.prepare_status = [] {
-        PrepareStatus s;
-        s.fraction = progress->fraction;
-        s.text = progress->text();
-        s.finished = progress->finished;
-        if (s.finished) s.error = progress->error;
-        return s;
-    };
-    const bool skip = args.flag("--no-launcher") && !settings.get("disc").empty();
-    if (skip && lc.prepare_needed()) lc.prepare_disc = settings.get("disc");
-    if (!skip || !lc.prepare_disc.empty()) {
-        std::string e;
-        switch (run_launcher(lc, &e)) {
-        case Outcome::Quit: return 0;
-        case Outcome::Start: break;
-        case Outcome::Error:
+    if (!rom.empty()) settings.set("disc", str(fs::absolute(path_of(rom))));
+#ifndef _WIN32
+    if (const std::string fifo = args.value("--control"); !fifo.empty()) control(fifo);
+#endif
+    LaunchOptions o;
+    o.width = std::max(640, settings.get_int("window_w", 1280));
+    o.height = std::max(480, settings.get_int("window_h", 720));
+    if (const std::string size = args.value("--size"); !size.empty()) o.in_pixels = std::sscanf(size.c_str(), "%dx%d", &o.width, &o.height) == 2;
+    o.fullscreen = !args.flag("--window") && (args.flag("--fullscreen") || settings.get_bool("fullscreen", false));
+    o.code_is_elsewhere = !library.empty();
+    std::string e;
+    if (const std::string folder = args.value("--pictures"); !folder.empty()) {
+        if (picture_launcher(settings, port, program, data, o, path_of(folder), &e)) return 0;
+        log("%s", e.c_str());
+        return 1;
+    }
+    o.straight_on = args.flag("--no-launcher") && !settings.get("disc").empty();
+    if (!o.straight_on || !(o.code_is_elsewhere || builder.up_to_date()))
+        switch (run_launcher(settings, port, info, builder, program, data, o, &e)) {
+        case Launched::Quit: return 0;
+        case Launched::Start: break;
+        case Launched::Failed:
             log("launcher: %s", e.c_str());
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, port.title, e.c_str(), nullptr);
             return 1;
         }
-    }
-    return run_game(args, port, settings, program, data, library.empty() ? builder.library() : from_u8(library), info, settings.get("disc"));
+    return run_game(args, port, settings, program, data, library.empty() ? builder.library() : path_of(library), info, settings.get("disc"));
 }
 
 }  // namespace duke::app

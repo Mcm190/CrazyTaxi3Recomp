@@ -5,7 +5,9 @@
 #include <mutex>
 #include <string>
 
-#include "launcher_model.h"
+#include <dukebox/app.h>
+
+#include "disc_check.h"
 
 namespace duke::app {
 

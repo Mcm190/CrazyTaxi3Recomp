@@ -37,16 +37,25 @@ def chip(cx, cy, r, turn=0.0):
     return ''.join(o)
 
 W, H = 1920, 1080
-o, SLANT = [f'<rect width="{W}" height="{H}" fill="#ffb400"/>'], 420
+SLANT = 290  # how far a band leans over the picture's height
+o = [f'<rect width="{W}" height="{H}" fill="#ffd400"/>']
 def band(x, w, c): o.append(f'<path d="M{x} {H} L{x + SLANT} 0 H{x + SLANT + w} L{x + w} {H} Z" fill="{c}"/>')
-for x, w, c in ((-900, 420, '#ff7a00'), (-480, 260, '#ff8f00'), (-220, 210, '#ffa200'), (420, 330, '#ffc21a'), (750, 260, '#ffd233'), (1010, 700, '#ffc21a'), (1500, 500, '#ff9c00')): band(x, w, c)
-# A chequered strip along the top, and a stake on either side of the menu.
-cell = 24
-for row in range(2):
-    for i in range(W // cell + 1):
-        o.append(f'<rect x="{i * cell}" y="{cell * row}" width="{cell}" height="{cell}" fill="{BLACK if (i + row) % 2 else WHITE}"/>')
-o.append(f'<rect y="{cell * 2}" width="{W}" height="8" fill="{RED}"/>')
-o += [chip(1640, 660, 310, .2), chip(250, 800, 170, .55)]
+for x, w, c in ((-900, 650, '#ffb900'), (-250, 330, '#ffc400'), (80, 260, '#ffcc00'), (340, 420, '#ffd400'), (760, 300, '#ffda20'), (1060, 300, '#ffdf3a'), (1660, 700, '#ffc400')): band(x, w, c)
+# A cab's chequered stripe down the right, leaning with the bands.
+STRIPE, cell = 1374, 72
+band(STRIPE - 32, 20, RED)
+band(STRIPE, 270, BLACK)
+band(STRIPE + 282, 20, RED)
+rows = H // cell
+at = lambda x, y: f'{x + SLANT * (H - y) / H:.2f} {y}'
+for row in range(rows):
+    y = row * cell
+    for i in range(3):
+        if (i + row) % 2:
+            x = STRIPE + 27 + i * cell
+            o.append(f'<path d="M{at(x, y)} L{at(x + cell, y)} L{at(x + cell, y + cell)} L{at(x, y + cell)} Z" fill="{WHITE}"/>')
+# High Roller: a casino chip rolling in from the left.
+o.append(chip(60, 560, 250, .3))
 
 local = R / 'local'; local.mkdir(exist_ok=True)
 def write(name, w, h, body):

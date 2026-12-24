@@ -1,5 +1,5 @@
 # Native graphics: Direct3D 8 as the Xbox had it, on Vulkan.
-find_package(SDL3 REQUIRED CONFIG)
+find_package(SDL3 REQUIRED CONFIG GLOBAL)
 find_program(DUKE_GLSLANG NAMES glslangValidator glslang REQUIRED)
 set(VMA_BUILD_DOCUMENTATION OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(vulkan_headers GIT_REPOSITORY https://github.com/KhronosGroup/Vulkan-Headers.git GIT_TAG v1.4.309 GIT_SHALLOW ON EXCLUDE_FROM_ALL)

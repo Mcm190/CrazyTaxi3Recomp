@@ -1,6 +1,6 @@
 # duke_add_port(TARGET ID id CONFIG game.toml [ICON icon.png] [ICON_ICO icon.ico] [THEME DIR] SOURCES …)
-# A program ready to run from the build folder: the port, the launcher's files, the game's config and, in builder/,
-# what turns a disc into game code. DUKE_ZIG_DIR is the folder of the zig that goes along (tools/fetch_zig.sh).
+# A program ready to run from the build folder: the port, the launcher's fonts and theme, the game's config and, in builder/,
+# what turns a disc into game code. DUKE_ZIG_DIR is the folder of the zig that goes along (tools/fetch.sh).
 set(DUKE_ZIG_DIR "" CACHE PATH "zig for the target system, for builder/")
 set(DUKE_WINLIB_DIR "" CACHE PATH "Windows: runtime libraries made by tools/make_winlibs.py, for builder/winlib")
 function(duke_add_port target)
@@ -26,7 +26,7 @@ function(duke_add_port target)
   set(_theme)
   if(P_THEME)
     get_filename_component(_t ${P_THEME} ABSOLUTE)
-    set(_theme COMMAND ${CMAKE_COMMAND} -E copy_directory ${_t} ${_out}/frontend)
+    set(_theme COMMAND ${CMAKE_COMMAND} -E copy_directory ${_t} ${_out}/ui)
   endif()
   # Changes with the translator's sources, so that the game code is built again even within one version of the port.
   file(GLOB _sources CONFIGURE_DEPENDS ${DUKE_ROOT}/translator/src/*)
@@ -39,14 +39,16 @@ function(duke_add_port target)
   string(SHA256 _id "${_all}")
   file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/translator.id CONTENT "${_id}\n")
   add_custom_target(${target}_files ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${DUKE_APP_DIR}/frontend ${_out}/frontend
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${DUKE_FONTS} ${_out}/frontend/fonts
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${DUKE_FONTS} ${_out}/ui/fonts
     ${_theme}
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_config} ${_out}/${P_ID}.toml
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${DUKE_ROOT}/runtime/include ${_out}/builder/include
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:dukebox-translate> ${CMAKE_CURRENT_BINARY_DIR}/translator.id ${_out}/builder/
     COMMENT "Files of ${target}" VERBATIM)
   add_dependencies(${target}_files ${target} dukebox-translate)
+  if(WIN32)
+    add_custom_command(TARGET ${target}_files POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> ${_out}/)
+  endif()
   if(DUKE_ZIG_DIR)
     add_custom_command(TARGET ${target}_files POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${DUKE_ZIG_DIR} ${_out}/builder/zig)
   endif()

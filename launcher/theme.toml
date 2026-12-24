@@ -1,0 +1,15 @@
+# The launcher's and the menu's look: taxi yellow, with red, black and a cab's chequers. The backdrop is made by
+# tools/make_art.py.
+title = "Crazy Taxi 3"
+
+[colours]
+ground = "#ffd400"       # behind the launcher, where there is no backdrop
+ink = "#111111"          # text on it
+item = "#111111"         # the launcher's buttons
+item_ink = "#ffffff"
+picked = "#d4121a"       # the one in focus
+picked_ink = "#ffffff"
+panel = "#121214f5"      # the options
+panel_ink = "#f4f4f6"
+accent = "#ffd400"
+accent_ink = "#111111"

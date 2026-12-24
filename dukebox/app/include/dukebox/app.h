@@ -8,28 +8,30 @@
 #include <dukebox/input.h>
 #include <dukebox/runtime.h>
 
-#include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
 namespace duke::app {
 
-// `key = value` lines in <data folder>/settings.ini. Any thread.
+// <data folder>/settings.ini: a line "name = value" for each thing that was changed. Any thread. Lines it does not
+// know, and comments, stay where they are.
 class Settings {
 public:
-    void load(const std::string& file);
-    bool save() const;  // through a second file, so a crash never leaves half of one
-    std::string get(const std::string& key, const std::string& def = {}) const;
-    bool get_bool(const std::string& key, bool def) const;
-    int get_int(const std::string& key, int def) const;
-    float get_float(const std::string& key, float def) const;
-    void set(const std::string& key, const std::string& value);
+    void open(const std::string& file);
+    void save();
+    std::string get(const std::string& name, const std::string& otherwise = "") const;
+    bool get_bool(const std::string& name, bool otherwise) const;    // true or false
+    int get_int(const std::string& name, int otherwise) const;
+    void set(const std::string& name, const std::string& value);
     const std::string& file() const { return file_; }
-    std::string folder() const;
 
 private:
+    struct Line { std::string name, value; };                        // no name: `value` is the line as it was
+    mutable std::mutex mutex_;
     std::string file_;
-    std::map<std::string, std::string> values_;
+    std::vector<Line> lines_;
+    bool changed_ = false;
 };
 
 struct PortInfo {

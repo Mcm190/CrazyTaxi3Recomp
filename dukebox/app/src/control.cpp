@@ -1,13 +1,18 @@
 // A FIFO of commands for driving a running game from a script: PROGRAM --control FIFO (not on Windows).
 //   press CONTROL [FRAMES]      hold a control (for example A, Start, Right trigger, Left stick left)
+//   key NAME / pad NAME         a key or a controller button for the program itself, its menu for example: key Down,
+//                               key Return, pad a, pad dpdown; "pad leftstick rightstick" presses both at once
 //   shot FILE / window FILE     save the picture / the whole window as a PNG
 //   blend NAME                  an in-between picture and the one after it, as NAMEa.png and NAMEb.png
 //   draws FILE                  describe every draw of the next frame
+//   voices                      list the sound buffers
 //   explain                     log what the next in-between picture could not blend
 //   peek ADDRESS [WORDS]        print memory      poke ADDRESS WORD        change it
 //   find WORD                   list where a word is in memory
 //   quit
+#include <SDL3/SDL.h>
 #include <dukebox/app.h>
+#include <dukebox/audio.h>
 #include <dukebox/gpu.h>
 
 #include <chrono>
@@ -47,12 +52,35 @@ static void listen(const std::string& path) {
                 for (std::string more; w >> more;) if (isdigit(u8(more[0]))) b = u32(std::atoi(more.c_str())); else a += " " + more;
                 for (int i = 0; i < duke::input::kControls; i++)
                     if (a == duke::input::name(duke::input::Control(i))) held[i] = duke::gpu::stats().frames + b;
+            } else if (what == "key") {
+                for (std::string more; w >> more;) a += " " + more;
+                for (bool down : {true, false}) {
+                    SDL_Event e{};
+                    e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+                    e.key.key = SDL_GetKeyFromName(a.c_str());
+                    e.key.scancode = SDL_GetScancodeFromKey(e.key.key, nullptr);
+                    e.key.down = down;
+                    SDL_PushEvent(&e);
+                }
+            } else if (what == "pad") {
+                std::vector<std::string> names{a};
+                for (std::string more; w >> more;) names.push_back(more);
+                for (bool down : {true, false})
+                    for (auto& n : names) {
+                        SDL_Event e{};
+                        e.type = down ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
+                        e.gbutton.button = Uint8(SDL_GetGamepadButtonFromString(n.c_str()));
+                        e.gbutton.down = down;
+                        SDL_PushEvent(&e);
+                    }
             } else if (what == "shot") {
                 duke::gpu::Image m;
                 if (duke::gpu::capture(&m)) duke::gpu::write_png(a + ".part", m), std::rename((a + ".part").c_str(), a.c_str());
             } else if (what == "window") {
                 duke::gpu::Image m;
                 if (duke::gpu::capture(&m, duke::gpu::Capture::Window)) duke::gpu::write_png(a, m);
+            } else if (what == "voices") {
+                duke::log("%s", duke::audio::describe().c_str());
             } else if (what == "explain") {
                 duke::gpu::settings.explain = true;
             } else if (what == "blend") {  // an in-between picture and the one after it

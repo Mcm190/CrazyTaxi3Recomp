@@ -1,527 +1,281 @@
-// The window before the game: SDL3 window + SDL_Renderer showing MenuUi
-// (menu_ui.cpp) in Pregame mode. Also the screenshot mode (--screenshot) and the
-// scripted-input test aid (DUKEBOX_LAUNCHER_KEYS).
+#include "launcher.h"
 
-#include <RmlUi/Core.h>
 #include <SDL3/SDL.h>
+#include <dukebox/gpu.h>
 
-#include <algorithm>
-#include <cstdio>
-#include <cstring>
+#include <atomic>
+#include <cmath>
+#include <memory>
 #include <mutex>
-#include <string>
-#include <vector>
+#include <optional>
+#include <thread>
+#include <utility>
 
-#include "RmlUi_Platform_SDL.h"
-#include "RmlUi_Renderer_SDL.h"
-#include "frontend_common.h"
-#include "menu_ui.h"
+#include "menu.h"
+#include "paths.h"
+#include "ui.h"
 
 namespace duke::app {
-
+namespace fs = std::filesystem;
 namespace {
 
-class SystemInterface final : public SystemInterface_SDL {
-public:
-    using SystemInterface_SDL::SystemInterface_SDL;
-    bool LogMessage(Rml::Log::Type type, const Rml::String& message) override {
-        if (type <= Rml::Log::LT_WARNING)
-            log("launcher: %s", message.c_str());
-        return true;
+// What the launcher shows and what it knows about the disc. No window in here: picture_launcher() uses it as well.
+struct Launcher {
+    enum class Disc { None, Checking, Right, Wrong, Unreadable };
+
+    Settings& settings;
+    const PortInfo& port;
+    Ui ui;
+    std::unique_ptr<Menu> menu;
+    bool menu_open = false, art = false;
+    Disc disc = Disc::None;
+    std::string why, problem;                 // why the disc can't be read; why building failed
+    BuildProgress* building = nullptr;
+    bool ready_before = false;                // the game's code is there: only start it
+    enum class Wish { None, Start, Choose, Quit } wish = Wish::None;
+
+    Launcher(Settings& s, const PortInfo& p, const fs::path& program, const fs::path& data) : settings(s), port(p) {
+        menu = std::make_unique<Menu>(ui, settings, port, program, data, Menu::Host{[this] { settings.save(); }, nullptr, [this] { menu_open = false; ui.set_focus("start"); }, nullptr});
+        const fs::path look = program / "ui";
+        ui.theme.load(str(look / "theme.toml"));
+        art = ui.canvas.load_backdrop(str(look / "backdrop.png"));
+        ui.set_focus("start");
+    }
+    bool fonts(const fs::path& program, std::string* error) { return ui.canvas.load_fonts(str(program / "ui" / "fonts"), error); }
+
+    void screen() {
+        Canvas& c = ui.canvas;
+        const Theme& t = ui.theme;
+        c.fill(t.ground);
+        if (art) c.backdrop();
+        if (menu_open) {
+            c.box({0, 0, c.width(), c.height()}, {0, 0, 0, 0.62f});
+            menu->draw();
+            return;
+        }
+        const float mid = c.width() / 2;
+        c.centred({0, 66, c.width(), 84}, t.title.empty() ? port.title : t.title, 76, t.ink, Weight::Bold, 2);
+        c.text(24, c.height() - 22, std::string("Dukebox ") + DUKEBOX_VERSION + "  \u00B7  " + port.window + " " + port.version, 13, t.ink);
+        if (building) { progress(mid); return; }
+
+        c.centred({0, 156, c.width(), 24}, std::string("Needs ") + port.disc_name, 16, t.ink, Weight::SemiBold, 0.8f);
+        struct Entry { const char* id; const char* label; };
+        const bool have = disc == Disc::Right || disc == Disc::Checking;
+        const Entry entries[] = {{"start", have ? "Start Game" : "Choose Disc"}, {"controls", "Controls"}, {"settings", "Settings"}, {"mods", "Mods"}, {"quit", "Quit"}};
+        float y = 212;
+        for (const Entry& e : entries) {
+            if (ui.button(e.id, {mid - 200, y, 400, 54}, e.label, 26, t.item, t.item_ink, t.picked, t.picked_ink, 12)) {
+                const std::string id = e.id;
+                if (id == "start") wish = have ? Wish::Start : Wish::Choose;
+                else if (id == "quit") wish = Wish::Quit;
+                else { menu_open = true; menu->open(id == "settings" ? "graphics" : id); return; }
+            }
+            y += 64;
+        }
+        y += 14;
+        std::string line;
+        const std::string name = str(path_of(settings.get("disc")).filename());
+        switch (disc) {
+        case Disc::None: line = "Choose an image of your own disc (.iso), or drop it here."; break;
+        case Disc::Checking: line = "Looking at " + name + "\u2026"; break;
+        case Disc::Right: line = name + (ready_before ? "" : "\nThe game will be built from it once, for this computer."); break;
+        case Disc::Wrong: line = name + " is a different game or release."; break;
+        case Disc::Unreadable: line = name + " can't be read: " + why + "."; break;
+        }
+        if (!problem.empty()) line = problem;
+        for (const std::string& l : c.wrap(line, 15.5f, 620, Weight::SemiBold)) { c.centred({mid - 330, y, 660, 22}, l, 15.5f, t.ink, Weight::SemiBold, 0.3f); y += 23; }
+        if (disc != Disc::None) {
+            const Box b{mid - 80, y + 8, 160, 30};
+            if (ui.item("change", b).ok) wish = Wish::Choose;
+            c.centred(b, "Change disc", 15, t.ink, Weight::SemiBold);
+            const float w = c.measure("Change disc", 15, Weight::SemiBold);
+            c.box({mid - w / 2, b.bottom() - 4, w, ui.focus() == "change" ? 3.0f : 1.0f}, t.ink, 1);
+        }
+        ui.hint(c.width() - 104, c.height() - 26, Ui::Act::Ok, "Select", t.ink);
+    }
+
+    void progress(float mid) {
+        Canvas& c = ui.canvas;
+        const Theme& t = ui.theme;
+        const Box p{mid - 300, 262, 600, 220};
+        c.box(p, t.panel, 14);
+        c.text(p.x + 36, p.y + 54, "Building your game", 26, t.accent, Weight::Bold);
+        c.text(p.x + 36, p.y + 86, building->text(), 16, t.panel_ink);
+        const Box bar{p.x + 36, p.y + 112, p.w - 72, 14};
+        const float part = building->fraction;
+        c.box(bar, t.panel_ink.fade(0.16f), 7);
+        if (part > 0) c.box({bar.x, bar.y, std::max(14.0f, bar.w * part), bar.h}, t.accent, 7);
+        c.text(p.x + 36, p.y + 158, "From your disc, for this computer's processor. This happens once.", 14.5f, t.panel_ink.fade(0.75f));
+        c.text(p.x + 36, p.y + 180, "Later starts go straight to the game.", 14.5f, t.panel_ink.fade(0.75f));
     }
 };
 
-// SDL may call the dialog callback on another thread; the main loop picks the result up.
-struct DialogResult {
-    std::mutex m;
-    bool ready = false;
-    std::string path;  // empty: cancelled
+// The picture in the canvas, onto the window.
+struct Screen {
+    SDL_Window* window = nullptr;
+    SDL_Renderer* renderer = nullptr;
+    SDL_Texture* texture = nullptr;
+    int w = 0, h = 0;
+    ~Screen() {
+        SDL_DestroyTexture(texture);
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+    }
+    void show(const Canvas& c) {
+        if (w != c.pixel_width() || h != c.pixel_height()) {
+            SDL_DestroyTexture(texture);
+            w = c.pixel_width(); h = c.pixel_height();
+            texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+            SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
+        }
+        SDL_UpdateTexture(texture, nullptr, c.pixels().data(), w * 4);
+        again();
+    }
+    void again() { SDL_RenderClear(renderer); SDL_RenderTexture(renderer, texture, nullptr, nullptr); SDL_RenderPresent(renderer); }
 };
 
-void SDLCALL dialog_done(void* user, const char* const* files, int /*filter*/) {
-    auto* r = static_cast<DialogResult*>(user);
-    std::lock_guard<std::mutex> lock(r->m);
-    r->ready = true;
-    r->path = (files && files[0]) ? files[0] : "";
+struct Answer { std::mutex mutex; std::optional<std::string> file; };  // from the system's file dialog, on any thread
+void SDLCALL chosen(void* to, const char* const* files, int) {
+    auto* a = static_cast<Answer*>(to);
+    if (!files) { log("no file dialog: %s", SDL_GetError()); return; }
+    std::lock_guard l(a->mutex);
+    if (files[0]) a->file = files[0];
 }
-
-std::vector<std::string> split(const char* s, char sep) {
-    std::vector<std::string> out;
-    if (!s)
-        return out;
-    std::string all = s;
-    std::size_t at = 0;
-    while (at < all.size()) {
-        std::size_t e = all.find(sep, at);
-        if (e == std::string::npos)
-            e = all.size();
-        if (e > at)
-            out.push_back(all.substr(at, e - at));
-        at = e + 1;
-    }
-    return out;
-}
-
-class Launcher {
-public:
-    explicit Launcher(const LaunchContext& ctx) : ctx_(ctx) {}
-
-    bool open(std::string* error, bool hidden) {
-        if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
-            *error = std::string("SDL video: ") + SDL_GetError();
-            return false;
-        }
-        video_ = true;
-        if (SDL_InitSubSystem(SDL_INIT_GAMEPAD))
-            gamepad_ = true;
-        SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-        if (hidden)
-            flags = SDL_WINDOW_HIDDEN;
-        window_ = SDL_CreateWindow(ctx_.port->window, ctx_.width, ctx_.height, flags);
-        if (!window_) {
-            *error = std::string("SDL window: ") + SDL_GetError();
-            return false;
-        }
-        set_icon(window_, *ctx_.port);
-        SDL_SetWindowMinimumSize(window_, 640, 360);
-        renderer_ = SDL_CreateRenderer(window_, nullptr);
-        if (!renderer_) {
-            *error = std::string("SDL renderer: ") + SDL_GetError();
-            return false;
-        }
-        SDL_SetRenderVSync(renderer_, 1);
-
-        files_ = std::make_unique<Utf8FileInterface>();
-        system_ = std::make_unique<SystemInterface>(window_);
-        render_ = std::make_unique<RenderInterface_SDL>(renderer_);
-        Rml::SetFileInterface(files_.get());
-        Rml::SetSystemInterface(system_.get());
-        Rml::SetRenderInterface(render_.get());
-        Rml::Initialise();
-        rml_ = true;
-        if (!load_fonts(ctx_.program, error))
-            return false;
-
-        int w = 0, h = 0;
-        SDL_GetWindowSizeInPixels(window_, &w, &h);
-        if (hidden)
-            w = ctx_.width, h = ctx_.height;
-        context_ = Rml::CreateContext("launcher", Rml::Vector2i(w, h));
-        if (!context_) {
-            *error = "RmlUi context";
-            return false;
-        }
-        context_->SetDensityIndependentPixelRatio(static_cast<float>(h) / 720.0f);
-
-        UiConfig cfg{ctx_.settings, ctx_.port, ctx_.program};
-        UiHost host;
-        host.pick_disc = [this] { pick_disc(); };
-        host.start = [this] {
-            const std::string disc = ctx_.settings->get("disc");
-            if (ctx_.prepare_needed && ctx_.prepare_needed()) {
-                begin_prepare(disc);
-                return;
-            }
-            outcome_ = Outcome::Start;
-            done_ = true;
-        };
-        host.exit_game = [this] {
-            outcome_ = Outcome::Quit;
-            done_ = true;
-        };
-        ui_ = std::make_unique<MenuUi>(cfg, Mode::Pregame, host);
-        if (!ui_->load(context_, error))
-            return false;
-        ui_->show(ctx_.tab);
-        if (!ctx_.prepare_disc.empty())
-            begin_prepare(ctx_.prepare_disc);
-        return true;
-    }
-
-    // ---- building the game code, over the whole window ----
-    enum class Prepare { Off, Running, Failed };
-
-    void begin_prepare(const std::string& disc) {
-        ctx_.prepare_start(disc);
-        prepare_ = Prepare::Running;
-        if (auto* el = ui_->element("prepare")) {
-            el->SetClass("failed", false);
-            el->SetProperty("display", "block");
-        }
-        set_text("pr-title", "Building your game");
-        set_text("pr-note", "Your disc's code is being turned into a program for this PC. This happens "
-                            "once and takes a minute or a few, depending on your processor.");
-    }
-
-    void set_text(const char* id, const std::string& text) {
-        if (auto* el = ui_->element(id))
-            el->SetInnerRML(Rml::StringUtilities::EncodeRml(text));
-    }
-
-    void tick_prepare() {
-        if (prepare_ != Prepare::Running)
-            return;
-        const PrepareStatus st = ctx_.prepare_status();
-        if (st.finished && st.error.empty()) {
-            outcome_ = Outcome::Start;
-            done_ = true;
-            return;
-        }
-        if (st.finished) {
-            log("launcher: %s", st.error.c_str());
-            prepare_ = Prepare::Failed;
-            if (auto* el = ui_->element("prepare"))
-                el->SetClass("failed", true);
-            set_text("pr-title", "That did not work");
-            set_text("pr-text", st.error);
-            set_text("pr-note", ctx_.prepare_disc.empty() ? "Press any key or button to go back."
-                                                          : "Press any key or button to close.");
-            return;
-        }
-        // The compiler and the linker report no progress of their own: ease towards the real value
-        // and creep a little beyond it, so the bar always moves.
-        const float target = std::min(0.995f, st.fraction + 0.02f);
-        prepare_shown_ += (target - prepare_shown_) * (st.fraction > prepare_shown_ ? 0.15f : 0.004f);
-        char pct[24];
-        std::snprintf(pct, sizeof pct, "%.1f%%", static_cast<double>(prepare_shown_) * 100.0);
-        if (auto* el = ui_->element("pr-fill"))
-            el->SetProperty("width", pct);
-        const std::string text =
-            st.text + "  \xC2\xB7  " + std::to_string(static_cast<int>(prepare_shown_ * 100.0f)) + "%";
-        if (text != prepare_text_)
-            set_text("pr-text", prepare_text_ = text);
-    }
-
-    // True: the page is up and took the event.
-    bool prepare_event(const SDL_Event& ev) {
-        if (prepare_ == Prepare::Off)
-            return false;
-        const bool press = (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) ||
-                           ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
-                           ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
-        if (prepare_ == Prepare::Failed && press) {
-            prepare_ = Prepare::Off;
-            prepare_shown_ = 0.0f;
-            prepare_text_.clear();
-            if (auto* el = ui_->element("prepare"))
-                el->SetProperty("display", "none");
-            if (!ctx_.prepare_disc.empty()) {
-                outcome_ = Outcome::Quit;
-                done_ = true;
-            }
-        }
-        return true;
-    }
-
-    void close() {
-        ui_.reset();
-        if (rml_) {
-            // RmlUi releases its textures through the render interface: renderer still alive.
-            Rml::Shutdown();
-            rml_ = false;
-        }
-        render_.reset();
-        system_.reset();
-        files_.reset();
-        for (SDL_Gamepad* g : open_pads_) SDL_CloseGamepad(g);
-        open_pads_.clear();
-        if (renderer_)
-            SDL_DestroyRenderer(renderer_);
-        renderer_ = nullptr;
-        if (window_)
-            SDL_DestroyWindow(window_);
-        window_ = nullptr;
-        if (gamepad_)
-            SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
-        if (video_)
-            SDL_QuitSubSystem(SDL_INIT_VIDEO);
-        gamepad_ = video_ = false;
-    }
-
-    void pick_disc() {
-        static const SDL_DialogFileFilter filters[] = {
-            {"Xbox disc images (*.iso, *.xiso)", "iso;xiso"}, {"All files", "*"}};
-        std::string start;
-        const std::string cur = ctx_.settings->get("disc");
-        if (!cur.empty())
-            start = str(from_u8(cur).parent_path());
-        SDL_ShowOpenFileDialog(dialog_done, &dialog_, window_, filters, 2,
-                               start.empty() ? nullptr : start.c_str(), false);
-    }
-
-    bool map_mouse(float wx, float wy, float& cx, float& cy) const {
-        const float d = SDL_GetWindowPixelDensity(window_);
-        cx = wx * d;
-        cy = wy * d;
-        return true;
-    }
-
-    void handle(SDL_Event& ev) {
-        switch (ev.type) {
-        case SDL_EVENT_QUIT:
-        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-            outcome_ = Outcome::Quit;
-            done_ = true;
-            return;
-        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-            context_->SetDimensions(Rml::Vector2i(ev.window.data1, ev.window.data2));
-            context_->SetDensityIndependentPixelRatio(static_cast<float>(ev.window.data2) / 720.0f);
-            return;
-        case SDL_EVENT_GAMEPAD_ADDED:
-            if (SDL_Gamepad* g = SDL_OpenGamepad(ev.gdevice.which))
-                open_pads_.push_back(g);
-            break;
-        case SDL_EVENT_GAMEPAD_REMOVED:
-            for (auto it = open_pads_.begin(); it != open_pads_.end(); ++it)
-                if (SDL_GetGamepadID(*it) == ev.gdevice.which) {
-                    SDL_CloseGamepad(*it);
-                    open_pads_.erase(it);
-                    break;
-                }
-            break;
-        case SDL_EVENT_DROP_FILE:  // a disc image dropped on the window
-            if (prepare_ == Prepare::Off && ev.drop.data)
-                ui_->disc_picked(ev.drop.data);
-            return;
-        default: break;
-        }
-        if (prepare_event(ev))
-            return;
-        ui_->handle(ev, [this](float x, float y, float& cx, float& cy) {
-            return map_mouse(x, y, cx, cy);
-        });
-    }
-
-    void draw() {
-        context_->Update();
-        render_->BeginFrame();
-        context_->Render();
-        render_->EndFrame();
-    }
-
-    // Test aid: DUKEBOX_LAUNCHER_KEYS="down,enter,pad:a,click:<id>,shot:<png>,..." — one every
-    // 150 ms through the same handlers as real input; quits 1.5 s after the last one.
-    void scripted_input() {
-        if (script_.empty() && script_at_ == 0)
-            return;
-        const std::uint64_t now = SDL_GetTicks();
-        if (now < script_at_)
-            return;
-        if (script_.empty()) {
-            log("launcher: script finished without an outcome; quitting");
-            outcome_ = Outcome::Quit;
-            done_ = true;
-            return;
-        }
-        const std::string k = script_.front();
-        script_.erase(script_.begin());
-        script_at_ = now + (script_.empty() ? 1500 : 150);
-        if (k.rfind("shot:", 0) == 0) {
-            std::string err;
-            if (!capture(from_u8(k.substr(5)), &err))
-                log("launcher: %s", err.c_str());
-        } else if (k.rfind("drop:", 0) == 0) {  // a file dropped on the window
-            const std::string path = k.substr(5);
-            SDL_Event e{};
-            e.type = SDL_EVENT_DROP_FILE;
-            e.drop.data = path.c_str();
-            handle(e);
-        } else if (k.rfind("click:", 0) == 0) {
-            if (Rml::Element* el = ui_->element(k.substr(6))) {
-                const Rml::Vector2f pos = el->GetAbsoluteOffset(Rml::BoxArea::Border);
-                const Rml::Vector2f size = el->GetBox().GetSize(Rml::BoxArea::Border);
-                const float d = std::max(0.1f, SDL_GetWindowPixelDensity(window_));
-                SDL_Event e{};
-                e.type = SDL_EVENT_MOUSE_MOTION;
-                e.motion.x = (pos.x + size.x * 0.5f) / d;
-                e.motion.y = (pos.y + size.y * 0.5f) / d;
-                handle(e);
-                e = SDL_Event{};
-                e.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
-                e.button.button = SDL_BUTTON_LEFT;
-                e.button.down = true;
-                handle(e);
-                e.type = SDL_EVENT_MOUSE_BUTTON_UP;
-                e.button.down = false;
-                handle(e);
-            }
-        } else {
-            SDL_Event e;
-            if (MenuUi::script_event(k, e)) {
-                handle(e);
-                if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-                    e.type = SDL_EVENT_GAMEPAD_BUTTON_UP;
-                    e.gbutton.down = false;
-                } else {
-                    e.type = SDL_EVENT_KEY_UP;
-                    e.key.down = false;
-                }
-                handle(e);
-            }
-        }
-        ui_->tick();
-        log("launcher: key %-12s -> %s, focus %s", k.c_str(), ui_->screen_name().c_str(),
-                    ui_->focus_id().c_str());
-    }
-
-    Outcome run() {
-        script_ = split(std::getenv("DUKEBOX_LAUNCHER_KEYS"), ',');
-        if (!script_.empty())
-            script_at_ = SDL_GetTicks() + 700;
-        while (!done_) {
-            SDL_Event ev;
-            if (SDL_WaitEventTimeout(&ev, 16)) {
-                handle(ev);
-                while (!done_ && SDL_PollEvent(&ev)) handle(ev);
-            }
-            std::string picked;
-            bool got = false;
-            {
-                std::lock_guard<std::mutex> lock(dialog_.m);
-                if (dialog_.ready) {
-                    got = true;
-                    picked = dialog_.path;
-                    dialog_.ready = false;
-                }
-            }
-            if (got)
-                ui_->disc_picked(picked);
-            ui_->tick();
-            tick_prepare();
-            if (!done_ && !(ui_->dirty()) && (prepare_ == Prepare::Off || !script_.empty()))
-                scripted_input();
-            draw();
-            SDL_RenderPresent(renderer_);
-        }
-        return outcome_;
-    }
-
-    bool capture(const std::filesystem::path& path, std::string* error) {
-        const Rml::Vector2i dim = context_->GetDimensions();
-        SDL_Texture* target = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ABGR8888,
-                                                SDL_TEXTUREACCESS_TARGET, dim.x, dim.y);
-        if (!target) {
-            *error = std::string("render target: ") + SDL_GetError();
-            return false;
-        }
-        SDL_SetRenderTarget(renderer_, target);
-        for (int pass = 0; pass < 3; ++pass) draw();
-        SDL_Surface* shot = SDL_RenderReadPixels(renderer_, nullptr);
-        SDL_SetRenderTarget(renderer_, nullptr);
-        SDL_DestroyTexture(target);
-        if (!shot) {
-            *error = std::string("read pixels: ") + SDL_GetError();
-            return false;
-        }
-        SDL_Surface* rgba = SDL_ConvertSurface(shot, SDL_PIXELFORMAT_ABGR8888);
-        SDL_DestroySurface(shot);
-        if (!rgba) {
-            *error = std::string("convert: ") + SDL_GetError();
-            return false;
-        }
-        const bool ok = SDL_SavePNG(rgba, str(path).c_str());
-        SDL_DestroySurface(rgba);
-        if (!ok) {
-            *error = "cannot write " + path.string();
-            return false;
-        }
-        log("launcher: wrote %s", path.string().c_str());
-        return true;
-    }
-
-    // Screenshot mode: one PNG per screen (or the one asked for), no interaction.
-    bool screenshots(std::string* error) {
-        // Test aids: DUKEBOX_LAUNCHER_DRAFT="scale=4;mods=a,b" (unapplied values),
-        // DUKEBOX_LAUNCHER_PADS="Name;Name" (stand-in pads), DUKEBOX_LAUNCHER_FOCUS=<id>.
-        for (const auto& kv : split(std::getenv("DUKEBOX_LAUNCHER_DRAFT"), ';')) {
-            const auto eq = kv.find('=');
-            if (eq != std::string::npos)
-                ui_->draft_set(kv.substr(0, eq), kv.substr(eq + 1));
-        }
-        if (const char* pads = std::getenv("DUKEBOX_LAUNCHER_PADS"))
-            ui_->set_pads(split(pads, ';'));
-        ui_->verify_now();
-        std::vector<std::string> screens;
-        if (!ctx_.tab.empty())
-            screens.push_back(ctx_.tab);
-        else
-            screens = MenuUi::all_screens();
-        const char* focus_env = std::getenv("DUKEBOX_LAUNCHER_FOCUS");
-        for (const auto& sc : screens) {
-            ui_->show(sc);
-            ui_->tick();
-            if (focus_env && *focus_env)
-                if (auto* el = ui_->element(focus_env)) {
-                    el->Focus(true);
-                    context_->Update();
-                    el->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
-                }
-            auto path = ctx_.screenshot;
-            if (ctx_.tab.empty()) {
-                std::string name = sc;
-                std::replace(name.begin(), name.end(), '/', '-');
-                path = path.parent_path() /
-                       (path.stem().string() + "-" + name + path.extension().string());
-            }
-            if (!capture(path, error))
-                return false;
-        }
-        return true;
-    }
-
-private:
-    const LaunchContext& ctx_;
-    std::unique_ptr<MenuUi> ui_;
-    DialogResult dialog_;
-    std::vector<SDL_Gamepad*> open_pads_;
-    std::vector<std::string> script_;
-    std::uint64_t script_at_ = 0;
-    Prepare prepare_ = Prepare::Off;
-    float prepare_shown_ = 0.0f;
-    std::string prepare_text_;
-    bool done_ = false;
-    Outcome outcome_ = Outcome::Quit;
-
-    SDL_Window* window_ = nullptr;
-    SDL_Renderer* renderer_ = nullptr;
-    bool video_ = false, gamepad_ = false, rml_ = false;
-    std::unique_ptr<Utf8FileInterface> files_;
-    std::unique_ptr<SystemInterface> system_;
-    std::unique_ptr<RenderInterface_SDL> render_;
-    Rml::Context* context_ = nullptr;
-
-};
 
 }  // namespace
 
-void set_icon(SDL_Window* window, const PortInfo& port) {
-    SDL_Surface* s = port.icon ? SDL_LoadPNG_IO(SDL_IOFromConstMem(port.icon, port.icon_size), true) : nullptr;
-    if (s) SDL_SetWindowIcon(window, s);
-    SDL_DestroySurface(s);
+Launched run_launcher(Settings& settings, const PortInfo& port, const GameInfo& game, const Builder& builder, const fs::path& program, const fs::path& data, const LaunchOptions& o, std::string* error) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) { *error = SDL_GetError(); return Launched::Failed; }
+    if (!game.error.empty()) { *error = game.error; return Launched::Failed; }
+    Screen s;
+    s.window = SDL_CreateWindow(port.window, o.width, o.height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (o.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+    if (!s.window || !(s.renderer = SDL_CreateRenderer(s.window, nullptr))) { *error = std::string("No window: ") + SDL_GetError(); return Launched::Failed; }
+    set_icon(s.window, port);
+    SDL_SetRenderVSync(s.renderer, 1);
+    if (o.in_pixels && !o.fullscreen) {
+        const float d = SDL_GetWindowPixelDensity(s.window);
+        SDL_SetWindowSize(s.window, int(std::lround(float(o.width) / d)), int(std::lround(float(o.height) / d)));
+    }
+    static Answer answer;                     // the dialog may answer after the launcher has gone
+    Launcher l(settings, port, program, data);
+    if (!l.fonts(program, error)) return Launched::Failed;
+
+    // The disc is read on a thread of its own: it may be on something slow.
+    struct Look { std::atomic<bool> done{false}; Found found; };
+    std::shared_ptr<Look> look;
+    auto look_at = [&](const std::string& file) {
+        settings.set("disc", file);
+        settings.save();
+        l.problem.clear();
+        l.disc = file.empty() ? Launcher::Disc::None : Launcher::Disc::Checking;
+        l.ui.redraw();
+        look = file.empty() ? nullptr : std::make_shared<Look>();
+        if (look) std::thread([look, file, game] { look->found = look_at_disc(file, game); look->found.program.clear(); look->done = true; }).detach();
+    };
+    look_at(settings.get("disc"));
+    l.ready_before = o.code_is_elsewhere || builder.up_to_date();
+
+    std::unique_ptr<BuildProgress> progress;
+    std::thread worker;
+    float shown = -1;
+    std::string shown_text;
+    bool go = o.straight_on, leave_after = false;
+    for (;;) {
+        SDL_Event e;
+        for (bool any = SDL_WaitEventTimeout(&e, 15); any; any = SDL_PollEvent(&e)) {
+            switch (e.type) {
+            case SDL_EVENT_QUIT: leave_after = true; break;
+            case SDL_EVENT_GAMEPAD_ADDED: SDL_OpenGamepad(e.gdevice.which); l.ui.redraw(); break;
+            case SDL_EVENT_DROP_FILE: if (!progress && e.drop.data) { l.menu_open = false; look_at(e.drop.data); } break;
+            case SDL_EVENT_WINDOW_EXPOSED: l.ui.redraw(); break;
+            case SDL_EVENT_KEY_DOWN:
+                if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT))) SDL_SetWindowFullscreen(s.window, !(SDL_GetWindowFlags(s.window) & SDL_WINDOW_FULLSCREEN));
+                break;
+            default: break;
+            }
+            l.ui.event(e, SDL_GetWindowPixelDensity(s.window));
+        }
+        if (leave_after) {
+            // A half-built game is thrown away by the next build; waiting for the compiler would hold the window.
+            if (progress && !progress->finished) std::_Exit(0);
+            if (worker.joinable()) worker.join();
+            settings.save();
+            return Launched::Quit;
+        }
+        {
+            std::lock_guard g(answer.mutex);
+            if (answer.file) { if (!progress) look_at(*answer.file); answer.file.reset(); }
+        }
+        if (look && look->done) {
+            l.disc = look->found.kind == Found::Right ? Launcher::Disc::Right : look->found.kind == Found::Other ? Launcher::Disc::Wrong : Launcher::Disc::Unreadable;
+            l.why = look->found.why;
+            look.reset();
+            l.ui.redraw();
+            if (l.disc != Launcher::Disc::Right) go = false;
+        }
+        if (progress) {
+            if (progress->finished) {
+                worker.join();
+                l.building = nullptr;
+                l.problem = progress->error;
+                progress.reset();
+                l.ui.redraw();
+                if (l.problem.empty()) return Launched::Start;
+                l.problem += " (" + str(data / "setup.log") + ")";
+            } else if (progress->fraction - shown > 0.002f || progress->text() != shown_text) { shown = progress->fraction; shown_text = progress->text(); l.ui.redraw(); }
+        }
+        switch (std::exchange(l.wish, Launcher::Wish::None)) {
+        case Launcher::Wish::Start: go = true; break;
+        case Launcher::Wish::Quit: leave_after = true; break;
+        case Launcher::Wish::Choose: {
+            static const SDL_DialogFileFilter kinds[] = {{"Xbox disc images", "iso;xiso"}, {"All files", "*"}};
+            SDL_ShowOpenFileDialog(chosen, &answer, s.window, kinds, 2, settings.get("disc").empty() ? nullptr : str(path_of(settings.get("disc")).parent_path()).c_str(), false);
+            break;
+        }
+        default: break;
+        }
+        if (go && l.disc == Launcher::Disc::Right && !progress) {
+            go = false;
+            settings.save();
+            if (o.code_is_elsewhere || builder.up_to_date()) return Launched::Start;
+            progress = std::make_unique<BuildProgress>();
+            l.building = progress.get();
+            l.problem.clear();
+            worker = std::thread([&builder, p = progress.get(), file = settings.get("disc")] { builder.build(file, *p); });
+            l.ui.redraw();
+        }
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(s.window, &w, &h);
+        if (l.ui.run(w, h, [&] { l.screen(); })) s.show(l.ui.canvas);
+    }
 }
 
-Outcome run_launcher(const LaunchContext& ctx, std::string* error) {
-    std::string err;
-    if (!ctx.settings) {
-        if (error)
-            *error = "no settings";
-        return Outcome::Error;
-    }
-    Outcome out = Outcome::Error;
-    {
-        Launcher l(ctx);
-        const bool shot = !ctx.screenshot.empty();
-        if (l.open(&err, shot)) {
-            if (shot)
-                out = l.screenshots(&err) ? Outcome::Quit : Outcome::Error;
-            else
-                out = l.run();
-        }
-        l.close();
-    }
-    if (out == Outcome::Error && error)
-        *error = err;
-    return out;
+bool picture_launcher(Settings& settings, const PortInfo& port, const fs::path& program, const fs::path& data, const LaunchOptions& o, const fs::path& folder, std::string* error) {
+    Launcher l(settings, port, program, data);
+    if (!l.fonts(program, error)) return false;
+    std::error_code e;
+    fs::create_directories(folder, e);
+    l.disc = settings.get("disc").empty() ? Launcher::Disc::None : Launcher::Disc::Right;
+    l.ready_before = true;
+    bool fine = true;
+    auto take = [&](const std::string& name) {
+        l.ui.redraw();
+        l.ui.run(o.width, o.height, [&] { l.screen(); });
+        gpu::Image m{l.ui.canvas.pixel_width(), l.ui.canvas.pixel_height(), std::vector<u8>(l.ui.canvas.pixels().size() * 4)};
+        SDL_memcpy(m.rgba.data(), l.ui.canvas.pixels().data(), m.rgba.size());
+        fine &= gpu::write_png(str(folder / (name + ".png")), m);
+    };
+    take("launcher");
+    BuildProgress p;
+    p.say("Compiling the game for your PC");
+    p.fraction = 0.62f;
+    l.building = &p;
+    take("building");
+    l.building = nullptr;
+    l.menu_open = true;
+    for (const std::string& t : Menu::tabs()) { l.menu->open(t); take("menu-" + t); }
+    if (!fine) *error = "can't write to " + str(folder);
+    return fine;
 }
 
 }  // namespace duke::app

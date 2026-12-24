@@ -25,5 +25,6 @@ void record(std::vector<float>* into);
 
 struct Stats { u32 buffers, playing; float peak; };
 Stats stats();
+std::string describe();  // the buffers, a line each
 
 }  // namespace duke::audio

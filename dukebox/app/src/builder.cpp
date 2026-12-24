@@ -6,6 +6,8 @@
 // when the program, the config or the kind of processor changes. The intermediate files are deleted.
 #include "builder.h"
 
+#include "paths.h"
+
 #include <cpuid.h>
 
 #include <algorithm>
@@ -108,7 +110,7 @@ int run(const std::vector<std::string>& args, const fs::path& log, const fs::pat
 #ifdef _WIN32
     std::wstring cmd;
     for (const std::string& a8 : args) {
-        const std::wstring a = from_u8(a8).wstring();
+        const std::wstring a = path_of(a8).wstring();
         if (!cmd.empty()) cmd += L' ';
         cmd += L'"';
         std::size_t slashes = 0;
@@ -189,7 +191,7 @@ DukeGameEntry load_game_library(const fs::path& file, std::string* error) {
 Builder::Builder(const PortInfo& port, fs::path program, fs::path data)
     : port_(port), library_name_(std::string(port.id) + (kWindows ? "_game.dll" : "_game.so")), builder_(program / "builder"),
       config_(program / (std::string(port.id) + ".toml")), work_(data / "gamecode"), log_(data / "setup.log") {
-    if (const char* e = std::getenv("DUKEBOX_BUILDER_DIR"); e && *e) builder_ = from_u8(e);
+    if (const char* e = std::getenv("DUKEBOX_BUILDER_DIR"); e && *e) builder_ = path_of(e);
 }
 
 fs::path Builder::library() const { return work_ / library_name_; }
@@ -261,11 +263,10 @@ std::string Builder::build_steps(const std::string& disc_path, BuildProgress& p)
     std::string err;
     const GameInfo game = load_game_info(config_);
     if (!game.error.empty()) return game.error;
-    std::vector<std::uint8_t> program;
-    const DiscCheck disc = check_disc(disc_path, game, &program);
-    if (disc.status == DiscStatus::Unreadable) return "The disc image cannot be read: " + disc.detail;
-    if (disc.status != DiscStatus::Verified) return std::string("That is a different game or release. This needs ") + port_.disc_name + ".";
-    if (!write_file(work_ / "game.xbe", program.data(), program.size())) return "Cannot write to " + str(work_) + ".";
+    const Found disc = look_at_disc(disc_path, game);
+    if (disc.kind == Found::Unreadable) return "The disc image can't be read: " + disc.why + ".";
+    if (disc.kind != Found::Right) return std::string("That is a different game or release. This needs ") + port_.disc_name + ".";
+    if (!write_file(work_ / "game.xbe", disc.program.data(), disc.program.size())) return "Cannot write to " + str(work_) + ".";
     p.fraction = 0.01f;
 
     p.say("Translating the game code to C");

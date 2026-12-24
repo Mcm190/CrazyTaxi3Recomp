@@ -1,112 +1,68 @@
-
 #include <dukebox/app.h>
 
-#include <cstdlib>
+#include <algorithm>
+#include <charconv>
 #include <fstream>
-#include <mutex>
-#include <sstream>
 
-#include "frontend.h"
+#include "paths.h"
 
 namespace duke::app {
 
-namespace {
-
-std::string trim(const std::string& s) {
-    const auto b = s.find_first_not_of(" \t\r\n");
-    if (b == std::string::npos)
-        return {};
-    const auto e = s.find_last_not_of(" \t\r\n");
-    return s.substr(b, e - b + 1);
+static std::string trimmed(const std::string& s) {
+    const size_t a = s.find_first_not_of(" \t\r"), b = s.find_last_not_of(" \t\r");
+    return a == std::string::npos ? "" : s.substr(a, b - a + 1);
 }
 
-}  // namespace
-
-namespace {
-// One lock for every Settings object: the in-game menu edits them on its own thread while the
-// game thread reads them (a rare, short critical section either way).
-std::recursive_mutex& settings_mutex() {
-    static std::recursive_mutex m;
-    return m;
-}
-}  // namespace
-
-void Settings::load(const std::string& file) {
-    std::lock_guard<std::recursive_mutex> lock(settings_mutex());
+void Settings::open(const std::string& file) {
+    std::lock_guard l(mutex_);
     file_ = file;
-    values_.clear();
-    std::ifstream in(from_u8(file));
-    std::string line;
-    while (std::getline(in, line)) {
-        line = trim(line);
-        if (line.empty() || line[0] == '#')
-            continue;
-        const auto eq = line.find('=');
-        if (eq == std::string::npos)
-            continue;
-        values_[trim(line.substr(0, eq))] = trim(line.substr(eq + 1));
+    lines_.clear();
+    changed_ = false;
+    std::ifstream in(path_of(file), std::ios::binary);
+    for (std::string line; std::getline(in, line);) {
+        const size_t eq = line.find('=');
+        const std::string name = eq == std::string::npos ? "" : trimmed(line.substr(0, eq));
+        if (name.empty() || name[0] == '#' || name[0] == ';' || name[0] == '[') lines_.push_back({"", trimmed(line)});
+        else lines_.push_back({name, trimmed(line.substr(eq + 1))});
     }
+    if (lines_.empty()) lines_.push_back({"", "# What was changed in the menus. Delete a line for its default; edit it only while the game is closed."});
 }
 
-bool Settings::save() const {
-    std::lock_guard<std::recursive_mutex> lock(settings_mutex());
-    if (file_.empty())
-        return false;
-    std::error_code ec;
-    const auto to = from_u8(file_), tmp = from_u8(file_ + ".tmp");
-    std::filesystem::create_directories(to.parent_path(), ec);
+void Settings::save() {
+    std::lock_guard l(mutex_);
+    if (!changed_ || file_.empty()) return;
+    const std::filesystem::path file = path_of(file_), fresh = path_of(file_ + ".new");
+    std::error_code e;
     {
-        std::ofstream out(tmp, std::ios::trunc);
-        if (!out)
-            return false;
-        out << "# Settings. Edited by the game's menus; safe to edit by hand while the\n"
-               "# game is closed. Delete the file to return to the defaults.\n";
-        for (const auto& [k, v] : values_) out << k << " = " << v << "\n";
-        if (!out)
-            return false;
+        std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
+        for (auto& i : lines_) out << (i.name.empty() ? i.value : i.name + " = " + i.value) << "\n";
+        if (!out.flush()) { log("settings: can't write %s", str(fresh).c_str()); return; }
     }
-    std::filesystem::rename(tmp, to, ec);
-    return !ec;
+    std::filesystem::rename(fresh, file, e);  // the old file is whole until the new one is
+    if (e) log("settings: %s", e.message().c_str());
+    else changed_ = false;
 }
 
-std::string Settings::get(const std::string& key, const std::string& def) const {
-    std::lock_guard<std::recursive_mutex> lock(settings_mutex());
-    const auto it = values_.find(key);
-    return it == values_.end() ? def : it->second;
+std::string Settings::get(const std::string& name, const std::string& otherwise) const {
+    std::lock_guard l(mutex_);
+    // The last one counts, as when somebody adds a line at the end by hand.
+    const auto i = std::find_if(lines_.rbegin(), lines_.rend(), [&](const Line& x) { return x.name == name; });
+    return i == lines_.rend() ? otherwise : i->value;
 }
-
-bool Settings::get_bool(const std::string& key, bool def) const {
-    const std::string v = get(key);
-    if (v == "true" || v == "1" || v == "on" || v == "yes")
-        return true;
-    if (v == "false" || v == "0" || v == "off" || v == "no")
-        return false;
-    return def;
+bool Settings::get_bool(const std::string& name, bool otherwise) const {
+    const std::string v = get(name);
+    return v == "true" ? true : v == "false" ? false : otherwise;
 }
-
-int Settings::get_int(const std::string& key, int def) const {
-    const std::string v = get(key);
-    if (v.empty())
-        return def;
-    char* end = nullptr;
-    const long n = std::strtol(v.c_str(), &end, 0);
-    return end && *end == '\0' ? static_cast<int>(n) : def;
+int Settings::get_int(const std::string& name, int otherwise) const {
+    const std::string v = get(name);
+    int n = 0;
+    return std::from_chars(v.data(), v.data() + v.size(), n).ec == std::errc() ? n : otherwise;
 }
-
-float Settings::get_float(const std::string& key, float def) const {
-    const std::string v = get(key);
-    if (v.empty())
-        return def;
-    char* end = nullptr;
-    const float f = std::strtof(v.c_str(), &end);
-    return end && *end == '\0' ? f : def;
+void Settings::set(const std::string& name, const std::string& value) {
+    std::lock_guard l(mutex_);
+    changed_ = true;
+    for (auto i = lines_.rbegin(); i != lines_.rend(); ++i) if (i->name == name) { i->value = value; return; }
+    lines_.push_back({name, value});
 }
-
-void Settings::set(const std::string& key, const std::string& value) {
-    std::lock_guard<std::recursive_mutex> lock(settings_mutex());
-    values_[key] = value;
-}
-
-std::string Settings::folder() const { return str(from_u8(file_).parent_path()); }
 
 }  // namespace duke::app
