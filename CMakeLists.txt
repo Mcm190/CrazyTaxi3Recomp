@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(crazytaxi3_recomp VERSION 1.0.1 LANGUAGES C CXX)
+project(crazytaxi3_recomp VERSION 1.0.2 LANGUAGES C CXX)
 
 # Crazy Taxi 3: High Roller (Xbox) as a native PC port, built with Dukebox (vendored in dukebox/ by
 # tools/sync_dukebox.sh). The program has no game code in it: beside it lies builder/, which turns the player's
