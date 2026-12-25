@@ -6,7 +6,7 @@ It is built with **[Dukebox](https://github.com/Mcm190/Dukebox), our own bespoke
 
 ![The West Coast freeway at 21:9](docs/screenshots/freeway-21x9.jpg)
 
-**No game code or data is in this repository or in any build of it.** You need your own dump of the disc.
+**No game code or data is in this repository or in any build of it.** You need your own dump of the disc. 
 
 ## The version you need
 
