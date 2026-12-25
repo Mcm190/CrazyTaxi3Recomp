@@ -2,6 +2,11 @@ Crazy Taxi 3: High Roller (original Xbox) as a native Windows and Linux program.
 
 **You need your own dump of exactly this disc: Crazy Taxi 3: High Roller (USA) for the original Xbox, SE-004**, as an `.iso` or `.xiso` image, or a folder with the disc's files. Other regions and versions do not work; the launcher checks and tells you.
 
+**New in 1.0.3**
+
+- **Fixed: a controller that was plugged in before the start worked in the launcher but not in the game.** (#5)
+- **Fixed: heavy stutter in the intro and in every new scene the first time it is shown**, worst on slower PCs. The graphics driver compiled each new material while the game waited for it; that now happens in the background. (#4)
+
 **New in 1.0.2**
 
 - **Fixed: the game closed after a moment of black screen with an unchanged dump of the disc**, on Windows and Linux. The game asks the disc drive whether the disc is an original one, and got no answer. (#3)
@@ -12,7 +17,7 @@ Crazy Taxi 3: High Roller (original Xbox) as a native Windows and Linux program.
 
 Updating: the game is built from your disc once more. Your settings and saves stay.
 
-- **Windows:** unzip `CrazyTaxi3Recomp-1.0.2-windows-x64.zip` and run `CrazyTaxi3Recomp.exe`.
+- **Windows:** unzip `CrazyTaxi3Recomp-1.0.3-windows-x64.zip` and run `CrazyTaxi3Recomp.exe`.
 - **Linux:** `chmod +x` the AppImage and run it.
 
 Choose your disc image in the launcher. It builds the game from it once: about 15 seconds on a 16-thread PC, longer on slower ones. It needs a graphics card with Vulkan 1.3.
