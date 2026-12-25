@@ -106,7 +106,7 @@ Menus:
 
 ## Known issues
 
-- The Windows version has been played in Proton (Vulkan and DirectX 12), but not on a real Windows PC yet. If setup fails, `setup.log` in the game's data folder says why.
+- The Windows version has been played by its developer in Wine and Proton only, not on a real Windows PC. If something goes wrong, `log.txt` and `setup.log` in the game's data folder (`%APPDATA%\Dukebox\crazytaxi3`) help to find out why.
 - Testing so far was mostly scripted driving in all four modes. Not every Crazy X stage has been played.
 - Rumble, mouse steering, texture packs, mods and displays faster than 60 Hz have not been tried on real hardware or with real packs yet.
 
