@@ -127,6 +127,7 @@ const app::PortInfo port = [] {
     p.mouse_steering = true;
     p.draw_distance = true;
     p.hud_edges = true;
+    p.music_volume = 160;  // the game itself keeps it far below the engines, even with its own setting at the top
     p.start = start;
     p.apply = apply;
     p.controls[input::LStickLeft] = "Steer left";

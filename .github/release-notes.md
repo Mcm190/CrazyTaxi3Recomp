@@ -2,6 +2,14 @@ Crazy Taxi 3: High Roller (original Xbox) as a native Windows and Linux program.
 
 **You need your own dump of exactly this disc: Crazy Taxi 3: High Roller (USA) for the original Xbox, SE-004**, as an `.iso` or `.xiso` image, or a folder with the disc's files. Other regions and versions do not work; the launcher checks and tells you.
 
+**New in 1.0.4**
+
+- **Smooth menus, letters and HUD.** The game drew them pixel by pixel for 640 x 480, which looked rough on anything finer. "Menu artwork: Original" in the graphics options brings the pixels back. (#4)
+- **Louder music**, with a volume of its own in the sound options. The game itself plays it far below the engines; it now starts at 160 % of that, and 100 % is the console's level. (#4)
+- **Fixed: a thin line at the top and left of the picture** at resolutions above 480p.
+- **Less stutter on later starts**: what the game drew with before is made ready before it begins, behind a progress bar when that takes a while (after a new graphics driver, for example). It is now also remembered when the game crashes. The first session still has to compile things as they appear. (#4)
+- When the graphics card stops responding (#6), `log.txt` now says more about it, among other things the driver's version. The cause is not known yet. If it happens to you with "Shown with: DirectX 12", please try Vulkan and tell us in #6.
+
 **New in 1.0.3**
 
 - **Fixed: a controller that was plugged in before the start worked in the launcher but not in the game.** (#5)
@@ -17,7 +25,7 @@ Crazy Taxi 3: High Roller (original Xbox) as a native Windows and Linux program.
 
 Updating: the game is built from your disc once more. Your settings and saves stay.
 
-- **Windows:** unzip `CrazyTaxi3Recomp-1.0.3-windows-x64.zip` and run `CrazyTaxi3Recomp.exe`.
+- **Windows:** unzip `CrazyTaxi3Recomp-1.0.4-windows-x64.zip` and run `CrazyTaxi3Recomp.exe`.
 - **Linux:** `chmod +x` the AppImage and run it.
 
 Choose your disc image in the launcher. It builds the game from it once: about 15 seconds on a 16-thread PC, longer on slower ones. It needs a graphics card with Vulkan 1.3.
@@ -38,5 +46,5 @@ RecompLauncher setup is included.
 
 - The Windows version has been played by its developer in Wine and Proton only, not on a real Windows PC. If something goes wrong, `log.txt` and `setup.log` in the game's data folder (`%APPDATA%\Dukebox\crazytaxi3`) help to find out why.
 - Testing so far was mostly scripted driving in all four modes. Not every Crazy X stage has been played.
-- Rumble, mouse steering, texture packs, mods and displays faster than 60 Hz have not been tried on real hardware or with real packs yet.
+- Mouse steering, texture packs, mods and displays faster than 60 Hz have not been tried on real hardware or with real packs yet.
 - The game's flat menus and its films stay 4:3, with black at the sides.

@@ -283,6 +283,28 @@
       }
     },
     {
+      "id": "flat_art",
+      "label": "Menu artwork",
+      "help": "The menus, letters and HUD were drawn for 640 x 480. Smooth rounds off their steps on finer pictures.",
+      "choices": [
+        {
+          "label": "Smooth",
+          "set": {
+            "flat_art": "smooth"
+          }
+        },
+        {
+          "label": "Original",
+          "set": {
+            "flat_art": "original"
+          }
+        }
+      ],
+      "defaults": {
+        "flat_art": "smooth"
+      }
+    },
+    {
       "id": "show_fps",
       "label": "FPS counter",
       "choices": [
@@ -306,7 +328,7 @@
     {
       "id": "present_with",
       "label": "Shown with",
-      "help": "Windows only. The game is drawn with Vulkan either way; this picks what puts the picture on the screen.",
+      "help": "Windows only. The game is drawn with Vulkan either way. DirectX 12 puts the finished picture on the screen, which costs a little speed.",
       "choices": [
         {
           "label": "Vulkan",
@@ -362,6 +384,22 @@
       },
       "defaults": {
         "volume": "100"
+      }
+    },
+    {
+      "id": "music",
+      "label": "Music",
+      "help": "Of the music and the films, next to everything else. 100 is how loud the game itself plays them.",
+      "group": "Sound",
+      "slider": {
+        "key": "music",
+        "min": 0,
+        "max": 300,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "music": "160"
       }
     },
     {
