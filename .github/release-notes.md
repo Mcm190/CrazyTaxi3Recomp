@@ -2,13 +2,21 @@ Crazy Taxi 3: High Roller (original Xbox) as a native Windows and Linux program.
 
 **You need your own dump of exactly this disc: Crazy Taxi 3: High Roller (USA) for the original Xbox, SE-004**, as an `.iso` or `.xiso` image, or a folder with the disc's files. Other regions and versions do not work; the launcher checks and tells you.
 
+**New in 1.0.5**
+
+- **5.1 surround sound**, the console's own mix, with the voices in the centre. It is used by itself when your sound device has six channels or more, and "Speakers" in the sound options picks it by hand. (#7)
+- **Black boxes around the words on the loading and menu screens** on Intel graphics should be gone: the screen is now cleared in a way that leaves nothing behind. I don't have an Intel graphics card to check it on, so please tell me in #4.
+- **The graphics card that stops responding** (#6): two things that Intel's driver may have tripped over are now done more carefully, one while drawing and one in handing the picture to DirectX 12. I couldn't make the crash happen here, so please tell me in #6 whether it still does.
+
+![The sound options with the new choice of speakers](https://raw.githubusercontent.com/Mcm190/CrazyTaxi3Recomp/v1.0.5/docs/screenshots/options-sound.jpg)
+
 **New in 1.0.4**
 
 - **Smooth menus, letters and HUD.** The game drew them pixel by pixel for 640 x 480, which looked rough on anything finer. "Menu artwork: Original" in the graphics options brings the pixels back. (#4)
 - **Louder music**, with a volume of its own in the sound options. The game itself plays it far below the engines; it now starts at 160 % of that, and 100 % is the console's level. (#4)
 - **Fixed: a thin line at the top and left of the picture** at resolutions above 480p.
 - **Less stutter on later starts**: what the game drew with before is made ready before it begins, behind a progress bar when that takes a while (after a new graphics driver, for example). It is now also remembered when the game crashes. The first session still has to compile things as they appear. (#4)
-- When the graphics card stops responding (#6), `log.txt` now says more about it, among other things the driver's version. The cause is not known yet. If it happens to you with "Shown with: DirectX 12", please try Vulkan and tell us in #6.
+- When the graphics card stops responding (#6), `log.txt` now says more about it, among other things the driver's version.
 
 **New in 1.0.3**
 
@@ -25,7 +33,7 @@ Crazy Taxi 3: High Roller (original Xbox) as a native Windows and Linux program.
 
 Updating: the game is built from your disc once more. Your settings and saves stay.
 
-- **Windows:** unzip `CrazyTaxi3Recomp-1.0.4-windows-x64.zip` and run `CrazyTaxi3Recomp.exe`.
+- **Windows:** unzip `CrazyTaxi3Recomp-1.0.5-windows-x64.zip` and run `CrazyTaxi3Recomp.exe`.
 - **Linux:** `chmod +x` the AppImage and run it.
 
 Choose your disc image in the launcher. It builds the game from it once: about 15 seconds on a 16-thread PC, longer on slower ones. It needs a graphics card with Vulkan 1.3.

@@ -84,6 +84,7 @@ Menus:
 - Aspect ratios: 4:3 (the original), 16:10, 16:9, 21:9, 32:9, or whatever the window has. The game's flat menus and its films stay 4:3.
 - HUD in the middle, as on the console, or out at the edges.
 - Menus, letters and HUD smoothed on finer pictures, or pixel by pixel as on the console.
+- The console's 5.1 surround mix on sound devices with six channels or more, stereo on the others.
 - Volume of the music apart from everything else.
 - The game's own 60 fps, or 120 with blended in-between frames on faster displays. If your PC cannot keep up, the frame rate drops and the game keeps its speed.
 - Draw distance: original, 2x or 3x. The demo and other scenes with sudden camera cuts keep the original.
@@ -111,7 +112,7 @@ Menus:
 - The Windows version has been played by its developer in Wine and Proton only, not on a real Windows PC. If something goes wrong, `log.txt` and `setup.log` in the game's data folder (`%APPDATA%\Dukebox\crazytaxi3`) help to find out why.
 - Testing so far was mostly scripted driving in all four modes. Not every Crazy X stage has been played.
 - Mouse steering, texture packs, mods and displays faster than 60 Hz have not been tried on real hardware or with real packs yet.
-- On Intel HD Graphics 620 the graphics driver has stopped responding in Small Apple ([#6](https://github.com/Mcm190/CrazyTaxi3Recomp/issues/6)). The cause is not known yet.
+- On Intel HD Graphics 620 the graphics driver has stopped responding in Small Apple ([#6](https://github.com/Mcm190/CrazyTaxi3Recomp/issues/6)). 1.0.5 does two things more carefully that may have caused it, but nobody has tried it on that card yet.
 
 ## Building from source
 

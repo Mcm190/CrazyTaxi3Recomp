@@ -403,6 +403,35 @@
       }
     },
     {
+      "id": "speakers",
+      "label": "Speakers",
+      "help": "5.1 is the console's surround mix. Auto uses it when the sound device has six channels or more.",
+      "choices": [
+        {
+          "label": "Auto",
+          "set": {
+            "speakers": "auto"
+          }
+        },
+        {
+          "label": "Stereo",
+          "set": {
+            "speakers": "stereo"
+          }
+        },
+        {
+          "label": "5.1",
+          "set": {
+            "speakers": "5.1"
+          }
+        }
+      ],
+      "defaults": {
+        "speakers": "auto"
+      },
+      "group": "Sound"
+    },
+    {
       "id": "loud_sounds",
       "label": "Loud sounds",
       "help": "When too much plays at once, the console's mix is cut off. Softened rounds the peaks off.",
