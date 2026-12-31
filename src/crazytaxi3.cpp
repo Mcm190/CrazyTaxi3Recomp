@@ -20,6 +20,11 @@ constexpr u32 kCityListed = 0x2219FC;     // pieces found so far
 constexpr u32 kPreloadView = 0x2EE30, kPreloadPiece = 0x2EDB0;  // loads what a camera is about to see
 constexpr u32 kCityListSize = 256, kCitySlots = 64;  // room in the list; pieces that fit in memory at a time
 constexpr u32 kCitySin = 0x222E14, kCityCos = 0x222E1C;  // the angle between straight ahead and the edge of the view
+constexpr u32 kMode = 0x2BA690, kState = 0x2BA694;  // 1: playing a city or a Crazy X stage; what of it is on
+constexpr u32 kEndingState = 13;
+constexpr u32 kStartEnding = 0x24E00;
+constexpr u32 kMusic = 0x228718;          // the first of two players for the music: a pointer
+constexpr u32 kMusicPaused = 0x72;        // byte in it
 constexpr u32 kLensFov = 0x103470;        // in the graphics object: radians, for its visibility tests
 
 std::atomic<int> draw_distance{1};
@@ -39,6 +44,8 @@ int line_place;            // and where it goes, all of it
 
 int place_image(float left, float top, float right, float bottom) {
     if (!driving || !images) return -1;
+    // The credits scroll up at the left, over a replay that has no HUD: all of them go there, whatever their height.
+    if (r32(kMode) == 1 && r32(kState) == kEndingState) return images == r32(kLetters) || right - left < 400 ? gpu::kPlaceLeft : -1;
     if (images == r32(kDigits)) return right <= 230 && bottom <= 140 ? gpu::kPlaceLeft : -1;          // the time, in Crazy X with hundredths
     if (images == r32(kCards)) return right <= 200 && right - left < 200 ? gpu::kPlaceLeft : -1;       // where to go
     if (images == r32(kLetters)) {  // letter by letter
@@ -72,6 +79,13 @@ void start(const app::Settings&) {
         if (r32(c->r[DUKE_ESP]) != kLoaderWait) { original(kSleep)(c); return; }
         while (!loaded) sleep_until(now_ns() + 5000000);
         ret(c, 0, 1);
+    });
+
+    // Two players take turns with the music of a city; the next song waits in the idle one, paused, for the last seconds of
+    // the one before. A game that ended just then left the first player paused, and the ending played its song in silence.
+    hook(kStartEnding, [](DukeCtx* c) {
+        if (const u32 player = r32(kMusic)) wr<u8>(player + kMusicPaused, 0);
+        original(kStartEnding)(c);
     });
 
     // The city: pieces nearer than a range, within an angle, and of those the nearest few. A wider picture needs a
