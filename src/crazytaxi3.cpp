@@ -46,7 +46,7 @@ int place_image(float left, float top, float right, float bottom) {
     if (!driving || !images) return -1;
     // The credits scroll up at the left, over a replay that has no HUD: all of them go there, whatever their height.
     if (r32(kMode) == 1 && r32(kState) == kEndingState) return images == r32(kLetters) || right - left < 400 ? gpu::kPlaceLeft : -1;
-    if (images == r32(kDigits)) return right <= 230 && bottom <= 140 ? gpu::kPlaceLeft : -1;          // the time, in Crazy X with hundredths
+    if (images == r32(kDigits)) return right <= 290 && bottom <= 140 ? gpu::kPlaceLeft : -1;          // the time; 10'00"00 in Crazy X ends at 272
     if (images == r32(kCards)) return right <= 200 && right - left < 200 ? gpu::kPlaceLeft : -1;       // where to go
     if (images == r32(kLetters)) {  // letter by letter
         if (std::abs(left - line_end) >= 8 || std::abs(top - line_top) >= 2) {
