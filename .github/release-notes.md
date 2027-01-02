@@ -2,6 +2,10 @@ Crazy Taxi 3: High Roller (original Xbox) as a native Windows and Linux program.
 
 **You need your own dump of exactly this disc: Crazy Taxi 3: High Roller (USA) for the original Xbox, SE-004**, as an `.iso` or `.xiso` image, or a folder with the disc's files. Other regions and versions do not work; the launcher checks and tells you.
 
+**New in 1.0.8**
+
+- **New: "Unlock everything"**, under Cheats in the General options. It opens what the game otherwise unlocks for clearing Crazy X stages: all twelve cabbies in every city, the bike, the stroller and the carriage (press LT or RT while choosing a cabbie), Another Day, the maps, and every Crazy X stage. Nothing of this is written to your save, so switching it off brings everything back to how you left it. (#12)
+
 **New in 1.0.7**
 
 - **Fixed: the last digit of the clock in Crazy X stood alone towards the middle of the screen** in widescreen with the HUD at the edges, whenever there was a minute or more left. (#11)
@@ -43,7 +47,7 @@ Crazy Taxi 3: High Roller (original Xbox) as a native Windows and Linux program.
 
 Updating: the game is built from your disc once more. Your settings and saves stay.
 
-- **Windows:** unzip `CrazyTaxi3Recomp-1.0.7-windows-x64.zip` and run `CrazyTaxi3Recomp.exe`.
+- **Windows:** unzip `CrazyTaxi3Recomp-1.0.8-windows-x64.zip` and run `CrazyTaxi3Recomp.exe`.
 - **Linux:** `chmod +x` the AppImage and run it.
 
 Choose your disc image in the launcher. It builds the game from it once: about 15 seconds on a 16-thread PC, longer on slower ones. It needs a graphics card with Vulkan 1.3.
@@ -56,6 +60,7 @@ Press both sticks in (L3 + R3), or F1, in game for the PC options:
 - 2x and 3x draw distance, and an FPS counter
 - on Windows, display through Vulkan or DirectX 12
 - keyboard, mouse and controller, every control can be changed
+- a cheat that unlocks everything
 - texture packs and mods as plain files
 
 RecompLauncher setup is included.

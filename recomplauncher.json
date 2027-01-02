@@ -496,6 +496,29 @@
       "defaults": {
         "rumble": "100"
       }
+    },
+    {
+      "id": "unlock_all",
+      "label": "Unlock everything",
+      "help": "All cabbies in every city, the bike, the stroller and the carriage, Another Day, the maps and every Crazy X stage. Nothing of this is written to your save.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "unlock_all": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "unlock_all": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "unlock_all": "false"
+      },
+      "group": "Cheats"
     }
   ],
   "actions": [

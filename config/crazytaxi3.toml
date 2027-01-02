@@ -12,6 +12,7 @@ seeds = []
 hooks = [
   0x5E400,  # the thread that loads what every mode needs
   0xE0BB7,  # Sleep
+  0x5F3A0,  # opens the Crazy X stages next to cleared ones, whenever the menu opens
   0x24E00,  # begins the ending of a city
   0x2C100,  # which part of the city to draw: range, how many pieces, angle
   0x2C420,  # the pieces of one district in view

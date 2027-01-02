@@ -25,9 +25,14 @@ constexpr u32 kEndingState = 13;
 constexpr u32 kStartEnding = 0x24E00;
 constexpr u32 kMusic = 0x228718;          // the first of two players for the music: a pointer
 constexpr u32 kMusicPaused = 0x72;        // byte in it
+constexpr u32 kOpenStages = 0x5F3A0;      // ecx: the Crazy X menu, with a list of the stages
+constexpr u32 kStageList = 0x34;          // in it: pointer to five bytes for each stage
+constexpr u32 kStages = 25, kStageSize = 5, kStageCleared = 4;
+constexpr u32 kRewards = 0x2C2B3C;        // 0 to 4: how many of the rows of stages are cleared, which opens everything else
 constexpr u32 kLensFov = 0x103470;        // in the graphics object: radians, for its visibility tests
 
 std::atomic<int> draw_distance{1};
+std::atomic<bool> unlock_all{false};
 std::atomic<bool> loaded{false};
 float city_range;  // the game's own
 int own_view;      // frames in which the city is drawn no farther than on the console
@@ -88,6 +93,18 @@ void start(const app::Settings&) {
         original(kStartEnding)(c);
     });
 
+    // Everything the game has to unlock follows from which Crazy X stages are cleared. It works that out from the records
+    // in the save when it starts, and looks at it again whenever the menu opens. Say here that all are, and leave the
+    // records alone. (The game has a cheat of its own that writes them, for a controller in the fourth port.)
+    hook(kOpenStages, [](DukeCtx* c) {
+        if (unlock_all) {
+            const u32 stages = r32(c->r[DUKE_ECX] + kStageList);
+            for (u32 i = 0; i < kStages; i++) wr<u8>(stages + i * kStageSize + kStageCleared, 1);
+            w32(kRewards, 4);
+        }
+        original(kOpenStages)(c);
+    });
+
     // The city: pieces nearer than a range, within an angle, and of those the nearest few. A wider picture needs a
     // larger angle and more pieces; a longer draw distance needs a longer range and more pieces.
     hook(kCityView, [](DukeCtx* c) {
@@ -127,7 +144,10 @@ void start(const app::Settings&) {
         if (widening() > 1) wr(lens, std::max(rd<float>(lens), std::atan(std::tan(fov / 2) * gpu::picture_shape.load()) * 1.03f));
     });
 }
-void apply(const app::Settings& s) { draw_distance = std::clamp(s.get_int("draw_distance", 1), 1, 3); }
+void apply(const app::Settings& s) {
+    draw_distance = std::clamp(s.get_int("draw_distance", 1), 1, 3);
+    unlock_all = s.get_bool("unlock_all", false);
+}
 
 const app::PortInfo port = [] {
     app::PortInfo p;
@@ -142,6 +162,9 @@ const app::PortInfo port = [] {
     p.draw_distance = true;
     p.hud_edges = true;
     p.music_volume = 160;  // the game itself keeps it far below the engines, even with its own setting at the top
+    p.cheats = {{"unlock_all", "Unlock everything", 
+                 "All twelve cabbies in every city, the bike, the stroller and the carriage (press LT or RT while choosing a cabbie), Another Day, the maps, and every Crazy X stage.\n\n"
+                 "Nothing of this is written to your save. To switch it on while playing, go back to the title screen once; off counts from the next start of the game."}};
     p.start = start;
     p.apply = apply;
     p.controls[input::LStickLeft] = "Steer left";

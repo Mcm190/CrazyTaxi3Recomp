@@ -89,6 +89,7 @@ Menus:
 - The game's own 60 fps, or 120 with blended in-between frames on faster displays. If your PC cannot keep up, the frame rate drops and the game keeps its speed.
 - Draw distance: original, 2x or 3x. The demo and other scenes with sudden camera cuts keep the original.
 - Controllers with rumble, keyboard, and mouse steering. Every control can be changed.
+- A cheat that unlocks everything: all cabbies in every city, the bike, the stroller and the carriage, Another Day, the maps and every Crazy X stage. It is in the General options and leaves your save alone.
 - Texture packs, and mods as plain files.
 - On Windows, the picture can go to the screen through Vulkan or DirectX 12. The game is drawn with Vulkan either way; DirectX 12 adds a copy and a wait to every picture.
 - For [RecompLauncher](recomplauncher.json): easy setup, with the settings above.
@@ -140,7 +141,7 @@ cmake --build build-win
 
 | Folder | What |
 |---|---|
-| `src/` | the port: widescreen, HUD, draw distance |
+| `src/` | the port: widescreen, HUD, draw distance, cheats |
 | `config/` | the translator's configuration for this disc |
 | `launcher/` | the launcher's colours and picture |
 | `dukebox/` | the toolchain: translator, runtime, renderer, sound, input, launcher and menus |
