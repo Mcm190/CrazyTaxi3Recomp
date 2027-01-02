@@ -1,4 +1,4 @@
-# Crazy Taxi 3 Recompiled 
+# Crazy Taxi 3 Recompiled
 
 A static recompilation of **Crazy Taxi 3: High Roller** (Sega, original Xbox, 2002) for Windows and Linux. The game's x86 code is translated to C and compiled for your PC, on your PC, from your own disc. Its graphics are drawn natively with Vulkan: there is no emulator, no emulated graphics chip and no JIT in it.
 
